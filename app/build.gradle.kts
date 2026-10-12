@@ -19,6 +19,9 @@ android {
     versionCode = 1
     versionName = "1.0.0"
 
+    // False for debug/release; the "log" build type overrides it to true.
+    buildConfigField("boolean", "FILE_LOGGING", "false")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -53,6 +56,16 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+    }
+    // Diagnostic twin of release: byte-identical behavior, plus continuous
+    // file logging (crashes + logcat) for bug reports. Same applicationId
+    // and upload-key signature, so it installs/updates interchangeably
+    // with the normal release. Label/version overridden to tell them apart.
+    log {
+      signingConfig = signingConfigs.getByName("release")
+      isMinifyEnabled = false
+      buildConfigField("boolean", "FILE_LOGGING", "true")
+      versionNameSuffix = "-log"
     }
   }
   compileOptions {

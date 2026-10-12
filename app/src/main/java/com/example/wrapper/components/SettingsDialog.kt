@@ -530,6 +530,26 @@ private fun AboutTabContent() {
                 )
             }
 
+            // Diagnostic builds only: one-tap export of the file log.
+            if (BuildConfig.FILE_LOGGING) {
+                FilledTonalButton(
+                    onClick = { com.example.diag.LogCollector.exportAndShare(context) }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BugReport,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.diag_export_log))
+                }
+                Text(
+                    text = stringResource(R.string.diag_log_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+
             Text(
                 text = stringResource(R.string.generator_subtitle),
                 style = MaterialTheme.typography.bodySmall,

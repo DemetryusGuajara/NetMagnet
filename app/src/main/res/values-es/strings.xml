@@ -106,4 +106,8 @@
     <string name="language_pt">Português (Brasil)</string>
     <string name="language_en">English</string>
     <string name="language_es">Español</string>
+
+    <!-- Diagnostics (log build variant only) -->
+    <string name="diag_export_log">Exportar registro de diagnóstico</string>
+    <string name="diag_log_hint">Versión de diagnóstico: registra todo en un archivo y guarda los fallos automáticamente. Envía el .txt al desarrollador.</string>
 </resources>
