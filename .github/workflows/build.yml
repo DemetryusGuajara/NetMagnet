@@ -25,6 +25,27 @@ jobs:
     - name: Grant Execute Permission for Gradle
       run: chmod +x gradlew || true
 
+    - name: Ensure debug keystore exists
+      run: |
+        set -e
+        if [ -f debug.keystore ]; then
+          echo "debug.keystore already present in repo root"
+        elif [ -f "$HOME/.android/debug.keystore" ]; then
+          echo "Copying existing runner debug keystore to repo root"
+          cp "$HOME/.android/debug.keystore" debug.keystore
+        else
+          echo "Generating debug.keystore"
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+        fi
+
     - name: Build Debug APK
       run: ./gradlew assembleDebug --stacktrace || gradle assembleDebug --stacktrace
 
