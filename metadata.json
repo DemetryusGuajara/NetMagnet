@@ -1,0 +1,6 @@
+{
+  "name": "NetMagnet",
+  "description": "Transforme websites em WebApps isolados e APKs independentes com bloqueador de anúncios, multi-contas, userscripts, modo leitor e suporte total a tela dividida.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

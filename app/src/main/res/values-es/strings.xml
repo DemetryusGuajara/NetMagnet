@@ -1,0 +1,109 @@
+<resources>
+    <string name="app_name">NetMagnet</string>
+    <string name="app_tagline">WebApps Aisladas y Generador de APKs</string>
+    <string name="about_title">Acerca de</string>
+    <string name="version_label">Versión %1$s</string>
+    <string name="about_support_text">Considera apoyar el desarrollo de este proyecto</string>
+    <string name="about_credits_prefix">Proyecto desarrollado con amor ❤️ por </string>
+    <string name="about_credits_author">MediaMind Labs</string>
+    <string name="github_repository">Repositorio GitHub</string>
+    
+    <!-- Generator Strings -->
+    <string name="generator_title">NetMagnet</string>
+    <string name="generator_subtitle">Convierte cualquier sitio web en una WebApp o APK independiente</string>
+    <string name="url_input_label">URL del Sitio</string>
+    <string name="url_input_placeholder">https://ejemplo.com</string>
+    <string name="app_name_label">Nombre de la App</string>
+    <string name="app_name_placeholder">Mi Web App</string>
+    <string name="choose_icon_label">Icono de la App</string>
+    <string name="pick_from_gallery">Galería / Archivos</string>
+    <string name="pick_from_pack">Catálogo de Iconos</string>
+    <string name="fetch_favicon">Obtener Icono Web</string>
+    <string name="crop_icon_title">Recortar Icono (1:1)</string>
+    <string name="crop_icon_instruction">Pellizca para zoom y arrastra dentro del cuadrado visible central</string>
+    <string name="crop_confirm">Aplicar Recorte</string>
+    <string name="crop_cancel">Cancelar</string>
+    <string name="generate_app_button">Crear WebApp</string>
+    <string name="export_apk_button">Exportar APK Independiente</string>
+    <string name="add_to_homescreen">Añadir a Pantalla de Inicio</string>
+    <string name="open_in_recent">Abrir en Ventana Separada</string>
+    <string name="recent_apps_hint">¡Cada WebApp tiene su propia tarjeta en Recientes para pantalla dividida perfecta!</string>
+    <string name="my_apps_title">Mis WebApps Guardadas</string>
+    <string name="no_apps_yet">Aún no hay WebApps creadas. ¡Ingresa una URL arriba!</string>
+    <string name="delete_app_confirm">¿Eliminar WebApp \"%1$s\"?</string>
+    
+    <!-- Wrapper Strings -->
+    <string name="back">Atrás</string>
+    <string name="forward">Adelante</string>
+    <string name="reload">Recargar</string>
+    <string name="home">Inicio</string>
+    <string name="accounts">Cuentas</string>
+    <string name="add_account">Añadir Cuenta</string>
+    <string name="edit_account">Editar Cuenta</string>
+    <string name="account_name">Nombre de Cuenta</string>
+    <string name="delete_account">Eliminar Cuenta</string>
+    <string name="default_account">Cuenta Predeterminada</string>
+    <string name="favorites_title">Favoritos</string>
+    <string name="add_favorite">Añadir Página Actual</string>
+    <string name="edit_favorites">Gestionar Favoritos</string>
+    <string name="add_new_link">Añadir Nuevo Enlace</string>
+    <string name="favorite_name">Nombre</string>
+    <string name="favorite_url">URL</string>
+    <string name="select_icon">Seleccionar Icono</string>
+    <string name="select_color">Seleccionar Color Pastel</string>
+    <string name="delete">Eliminar</string>
+    <string name="save">Guardar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="close">Cerrar</string>
+    <string name="quick_settings_title">Controles Rápidos</string>
+    <string name="reader_mode">Modo Lectura</string>
+    <string name="reader_mode_active">Modo Lectura Activo</string>
+    <string name="theme_system">Tema: Sistema</string>
+    <string name="theme_light">Tema: Claro</string>
+    <string name="theme_dark">Tema: Oscuro</string>
+    <string name="desktop_mode">Modo Escritorio</string>
+    <string name="adblock">Bloquear Anuncios</string>
+    <string name="cookie_footer_block">Bloquear Avisos de Cookies</string>
+    <string name="background_playback">Reproducción en Segundo Plano</string>
+    <string name="javascript">JavaScript</string>
+    <string name="fullscreen">Pantalla Completa</string>
+    <string name="open_external">Abrir en Navegador Externo</string>
+    <string name="userscripts">Scripts de Usuario</string>
+    <string name="custom_css">CSS Personalizado</string>
+    
+    <!-- Userscripts and CSS -->
+    <string name="add_script">Añadir Userscript</string>
+    <string name="edit_script">Editar Userscript</string>
+    <string name="script_name">Nombre del Script</string>
+    <string name="script_code">Código JavaScript</string>
+    <string name="add_css">Añadir CSS Personalizado</string>
+    <string name="edit_css">Editar CSS Personalizado</string>
+    <string name="css_name">Nombre del Estilo</string>
+    <string name="css_code">Reglas CSS</string>
+    <string name="css_is_global_notice">Los estilos personalizados se inyectan en todo el dominio de esta WebApp.</string>
+    
+    <!-- Settings and Privacy -->
+    <string name="settings_title">Ajustes</string>
+    <string name="privacy_title">Privacidad y Web</string>
+    <string name="block_third_party_cookies">Bloquear cookies de terceros</string>
+    <string name="block_cookie_footers">Bloquear pies y banners de cookies</string>
+    <string name="enable_adblock">Activar bloqueo de anuncios</string>
+    <string name="clear_data">Borrar Datos de Navegación</string>
+    <string name="clear_data_done">Caché, cookies y almacenamiento local borrados.</string>
+    <string name="backup_title">Copia de Seguridad y Restauración</string>
+    <string name="backup_tab_scripts">Scripts</string>
+    <string name="backup_tab_css">CSS</string>
+    <string name="backup_tab_site">Config del Sitio</string>
+    <string name="backup_tab_app">Config de la App</string>
+    <string name="export_data">Exportar</string>
+    <string name="import_data">Importar</string>
+    <string name="copied_to_clipboard">¡Copiado al portapapeles!</string>
+    <string name="imported_successfully">¡Importado con éxito!</string>
+    
+    <!-- Language -->
+    <string name="language_title">Idioma</string>
+    <string name="language_system">Predeterminado del Sistema</string>
+    <string name="language_pt">Português (Brasil)</string>
+    <string name="language_en">English</string>
+    <string name="language_es">Español</string>
+</resources>
