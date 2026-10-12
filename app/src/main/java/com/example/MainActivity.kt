@@ -376,141 +376,63 @@ fun GeneratorScreen(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // Creation Action Buttons
-                        Row(
+                        // Export Standalone APK Button (only option now)
+                        Button(
+                            onClick = {
+                                if (urlInput.isBlank()) {
+                                    Toast.makeText(context, "Por favor insira a URL do site", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                val formattedUrl = if (!urlInput.startsWith("http://") && !urlInput.startsWith("https://")) {
+                                    "https://$urlInput"
+                                } else urlInput
+
+                                val finalName = if (nameInput.isBlank()) "WebApp" else nameInput
+                                val newAppId = UUID.randomUUID().toString()
+
+                                val iconBitmap = getOrGenerateIconBitmap(
+                                    context = context,
+                                    iconFile = selectedIconFile,
+                                    vectorName = selectedVectorName,
+                                    colorHex = selectedColorHex,
+                                    isCustom = isCustomFileIcon
+                                )
+
+                                val tempEntity = WebAppEntity(
+                                    id = newAppId,
+                                    name = finalName,
+                                    url = formattedUrl,
+                                    iconVectorName = selectedVectorName,
+                                    iconColorHex = selectedColorHex,
+                                    isCustomFileIcon = isCustomFileIcon
+                                )
+
+                                scope.launch {
+                                    buildProgressMessage = "Gerando APK assinado..."
+                                    val result = withContext(Dispatchers.IO) {
+                                        ApkGenerator.buildApk(context, tempEntity, iconBitmap, finalName) { step ->
+                                            buildProgressMessage = step
+                                        }
+                                    }
+                                    buildProgressMessage = null
+
+                                    result.onSuccess { apkFile ->
+                                        Toast.makeText(context, "APK gerado: ${apkFile.name}", Toast.LENGTH_LONG).show()
+                                        ApkGenerator.shareApk(context, apkFile)
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, "Erro na geração: ${err.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            )
                         ) {
-                            // Create & Launch Standalone WebApp
-                            Button(
-                                onClick = {
-                                    if (urlInput.isBlank()) {
-                                        Toast.makeText(context, "Por favor insira a URL do site", Toast.LENGTH_SHORT).show()
-                                        return@Button
-                                    }
-                                    val formattedUrl = if (!urlInput.startsWith("http://") && !urlInput.startsWith("https://")) {
-                                        "https://$urlInput"
-                                    } else urlInput
-
-                                    val finalName = if (nameInput.isBlank()) "WebApp" else nameInput
-                                    val newAppId = UUID.randomUUID().toString()
-
-                                    // Render 512x512 icon bitmap
-                                    val iconBitmap = getOrGenerateIconBitmap(
-                                        context = context,
-                                        iconFile = selectedIconFile,
-                                        vectorName = selectedVectorName,
-                                        colorHex = selectedColorHex,
-                                        isCustom = isCustomFileIcon
-                                    )
-
-                                    // Save icon to local files
-                                    val iconsDir = File(context.filesDir, "icons").apply { if (!exists()) mkdirs() }
-                                    val savedIconFile = File(iconsDir, "app_${newAppId}.png")
-                                    FileOutputStream(savedIconFile).use { out ->
-                                        iconBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                                    }
-
-                                    val newEntity = WebAppEntity(
-                                        id = newAppId,
-                                        name = finalName,
-                                        url = formattedUrl,
-                                        iconPath = savedIconFile.absolutePath,
-                                        iconVectorName = selectedVectorName,
-                                        iconColorHex = selectedColorHex,
-                                        isCustomFileIcon = isCustomFileIcon
-                                    )
-
-                                    scope.launch {
-                                        dao.insertWebApp(newEntity)
-
-                                        // Default account
-                                        val defaultAcc = AccountEntity(
-                                            id = UUID.randomUUID().toString(),
-                                            webAppId = newAppId,
-                                            name = "Principal",
-                                            iconName = "Person",
-                                            colorHex = selectedColorHex,
-                                            isDefault = true
-                                        )
-                                        dao.insertAccount(defaultAcc)
-
-                                        // Pin shortcut to Home Screen
-                                        ApkGenerator.pinShortcutToHomeScreen(context, newEntity, iconBitmap)
-
-                                        Toast.makeText(context, "WebApp criado com sucesso!", Toast.LENGTH_SHORT).show()
-                                        onLaunchWebApp(newEntity)
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary
-                                )
-                            ) {
-                                Icon(imageVector = Icons.Filled.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.generate_app_button))
-                            }
-
-                            // Export Standalone APK Button (inspired by APKTool M)
-                            Button(
-                                onClick = {
-                                    if (urlInput.isBlank()) {
-                                        Toast.makeText(context, "Por favor insira a URL do site", Toast.LENGTH_SHORT).show()
-                                        return@Button
-                                    }
-                                    val formattedUrl = if (!urlInput.startsWith("http://") && !urlInput.startsWith("https://")) {
-                                        "https://$urlInput"
-                                    } else urlInput
-
-                                    val finalName = if (nameInput.isBlank()) "WebApp" else nameInput
-                                    val newAppId = UUID.randomUUID().toString()
-
-                                    val iconBitmap = getOrGenerateIconBitmap(
-                                        context = context,
-                                        iconFile = selectedIconFile,
-                                        vectorName = selectedVectorName,
-                                        colorHex = selectedColorHex,
-                                        isCustom = isCustomFileIcon
-                                    )
-
-                                    val tempEntity = WebAppEntity(
-                                        id = newAppId,
-                                        name = finalName,
-                                        url = formattedUrl,
-                                        iconVectorName = selectedVectorName,
-                                        iconColorHex = selectedColorHex,
-                                        isCustomFileIcon = isCustomFileIcon
-                                    )
-
-                                    scope.launch {
-                                        buildProgressMessage = "Gerando APK assinado..."
-                                        val result = withContext(Dispatchers.IO) {
-                                            ApkGenerator.buildApk(context, tempEntity, iconBitmap) { step ->
-                                                buildProgressMessage = step
-                                            }
-                                        }
-                                        buildProgressMessage = null
-
-                                        result.onSuccess { apkFile ->
-                                            Toast.makeText(context, "APK gerado: ${apkFile.name}", Toast.LENGTH_LONG).show()
-                                            ApkGenerator.shareApk(context, apkFile)
-                                        }.onFailure { err ->
-                                            Toast.makeText(context, "Erro na geração: ${err.message}", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondary
-                                )
-                            ) {
-                                Icon(imageVector = Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.export_apk_button))
-                            }
+                            Icon(imageVector = Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.export_apk_button))
                         }
 
                         // Explanation hint about split-screen
@@ -592,7 +514,7 @@ fun GeneratorScreen(
                             scope.launch {
                                 buildProgressMessage = "Exportando APK..."
                                 val result = withContext(Dispatchers.IO) {
-                                    ApkGenerator.buildApk(context, app, bmp) { step ->
+                                    ApkGenerator.buildApk(context, app, bmp, app.name) { step ->
                                         buildProgressMessage = step
                                     }
                                 }

@@ -145,20 +145,24 @@ private fun CropCanvas(
     val bmpWidth = bitmap.width.toFloat()
     val bmpHeight = bitmap.height.toFloat()
 
-    // Minimum scale required to ensure the crop box is completely covered
+    // Minimum scale required to ensure the crop box is completely covered in BOTH dimensions
+    // This ensures the image always fills the crop square without empty space
     val minScale = max(cropSizePx / bmpWidth, cropSizePx / bmpHeight)
     var scale by remember { mutableStateOf(minScale) }
     var panOffsetX by remember { mutableStateOf(0f) }
     var panOffsetY by remember { mutableStateOf(0f) }
 
     // Helper to clamp offsets to ensure no empty space appears inside crop box
+    // At minimum scale, lock position to center (no pan allowed)
     fun clampOffset(s: Float, ox: Float, oy: Float): Pair<Float, Float> {
         val currentW = bmpWidth * s
         val currentH = bmpHeight * s
         val maxOx = max(0f, (currentW - cropSizePx) / 2f)
         val maxOy = max(0f, (currentH - cropSizePx) / 2f)
-        val clampedX = ox.coerceIn(-maxOx, maxOx)
-        val clampedY = oy.coerceIn(-maxOy, maxOy)
+        
+        // At minimum scale, lock to center (no pan)
+        val clampedX = if (s <= minScale + 0.001f) 0f else ox.coerceIn(-maxOx, maxOx)
+        val clampedY = if (s <= minScale + 0.001f) 0f else oy.coerceIn(-maxOy, maxOy)
         return Pair(clampedX, clampedY)
     }
 
@@ -190,7 +194,7 @@ private fun CropCanvas(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                // Image drawn with transform
+                // Image drawn with transform - USE ContentScale.Crop to maintain aspect ratio!
                 val displayW = with(density) { (bmpWidth * scale).toDp() }
                 val displayH = with(density) { (bmpHeight * scale).toDp() }
 
@@ -203,7 +207,7 @@ private fun CropCanvas(
                         bitmap = bitmap.asImageBitmap(),
                         contentDescription = "Source Image",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.FillBounds
+                        contentScale = ContentScale.Crop  // Maintains aspect ratio, crops to fill
                     )
                 }
 

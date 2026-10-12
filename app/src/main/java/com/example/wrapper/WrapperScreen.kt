@@ -36,12 +36,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInsets
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.R
 import com.example.data.model.AccountEntity
 import com.example.data.model.BookmarkEntity
@@ -134,154 +138,72 @@ fun WrapperScreen(
             AppThemeMode.DARK -> true
         }
 
+        val windowInsets = LocalWindowInsets.current
+        val insetsController = remember { WindowInsetsControllerCompat(context.window, context.window.decorView) }
+
+        // Configure system bars for edge-to-edge experience
+        LaunchedEffect(themeMode, isFullscreen) {
+            insetsController.isAppearanceLightStatusBars = !isDark
+            insetsController.isAppearanceLightNavigationBars = !isDark
+            insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Top Navigation Bar (Hidden in Fullscreen)
-                if (!isFullscreen) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 3.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Left Drawer toggle (Bookmarks & Accounts)
-                                IconButton(onClick = { viewModel.openLeftDrawer() }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Bookmarks,
-                                        contentDescription = "Favoritos e Contas",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-
-                                // Address & Title bar
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .clickable {
-                                            // Click address bar to reload
-                                            webViewRef?.reload()
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = if (currentTitle.isNotBlank()) currentTitle else (webApp?.name ?: "NetMagnet"),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (currentUrl.isNotBlank()) currentUrl else (webApp?.url ?: ""),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                }
-
-                                // Back/Forward
-                                IconButton(
-                                    onClick = { webViewRef?.goBack() },
-                                    enabled = canGoBack
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ArrowBack,
-                                        contentDescription = "Voltar",
-                                        tint = if (canGoBack) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                                    )
-                                }
-
-                                // Right Drawer toggle (Quick Controls)
-                                IconButton(onClick = { viewModel.openRightDrawer() }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Tune,
-                                        contentDescription = "Controles Rápidos",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-
-                            // Progress Indicator
-                            if (isLoading) {
-                                LinearProgressIndicator(
-                                    progress = { loadingProgress / 100f },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = Color.Transparent
-                                )
+            // WebView Container with Edge Drag Gestures for Drawers - FULL SCREEN
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            val x = change.position.x
+                            // Expanded gesture zones: 200dp from edges for easier access
+                            if (dragAmount > 20 && x < 200) {
+                                viewModel.openLeftDrawer()
+                            } else if (dragAmount < -20 && x > size.width - 200) {
+                                viewModel.openRightDrawer()
                             }
                         }
                     }
-                }
-
-                // WebView Container with Edge Drag Gestures for Drawers
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures { change, dragAmount ->
-                                val x = change.position.x
-                                // Generous 56dp gesture zones from edges
-                                if (dragAmount > 25 && x < 150) {
-                                    viewModel.openLeftDrawer()
-                                } else if (dragAmount < -25 && x > size.width - 150) {
-                                    viewModel.openRightDrawer()
+            ) {
+                webApp?.let { app ->
+                    WebViewComponent(
+                        app = app,
+                        isDarkTheme = isDark,
+                        userscripts = userscripts.filter { it.isEnabled },
+                        customCssList = customCss.filter { it.isEnabled },
+                        onWebViewCreated = { webViewRef = it },
+                        onWebStateUpdated = { url, title, back, fwd, loading, prog ->
+                            viewModel.updateWebState(url, title, back, fwd, loading, prog)
+                        },
+                        onOpenFileChooser = { callback, allowMultiple, mimeType ->
+                            fileChooserCallback = callback
+                            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = mimeType.ifBlank { "*/*" }
+                                if (allowMultiple) {
+                                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                                 }
                             }
+                            filePickerLauncher.launch(Intent.createChooser(intent, "Selecionar Arquivo"))
+                        },
+                        onReaderExtracted = { title, content ->
+                            viewModel.setReaderMode(true, title, content)
                         }
-                ) {
-                    webApp?.let { app ->
-                        WebViewComponent(
-                            app = app,
-                            isDarkTheme = isDark,
-                            userscripts = userscripts.filter { it.isEnabled },
-                            customCssList = customCss.filter { it.isEnabled },
-                            onWebViewCreated = { webViewRef = it },
-                            onWebStateUpdated = { url, title, back, fwd, loading, prog ->
-                                viewModel.updateWebState(url, title, back, fwd, loading, prog)
-                            },
-                            onOpenFileChooser = { callback, allowMultiple, mimeType ->
-                                fileChooserCallback = callback
-                                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                                    type = mimeType.ifBlank { "*/*" }
-                                    if (allowMultiple) {
-                                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                                    }
-                                }
-                                filePickerLauncher.launch(Intent.createChooser(intent, "Selecionar Arquivo"))
-                            },
-                            onReaderExtracted = { title, content ->
-                                viewModel.setReaderMode(true, title, content)
-                            }
-                        )
-                    }
+                    )
                 }
             }
 
-            // Scrim Overlay when any Drawer is open
+            // Scrim Overlay when any Drawer is open - LIGHTER
             if (drawerState != DrawerState.NONE) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.5f))
+                        .background(Color.Black.copy(alpha = 0.4f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -291,11 +213,11 @@ fun WrapperScreen(
                 )
             }
 
-            // Left Drawer (Bookmarks & Multi-Account Switcher)
+            // Left Drawer (Bookmarks & Multi-Account Switcher) - INSTANT ANIMATION
             AnimatedVisibility(
                 visible = drawerState == DrawerState.LEFT,
-                enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(220)),
-                exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(200)),
+                enter = slideInHorizontally(initialOffsetX = { -it }, animationSpec = tween(80)),
+                exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(60)),
                 modifier = Modifier.align(Alignment.CenterStart)
             ) {
                 LeftDrawerContent(
@@ -328,11 +250,11 @@ fun WrapperScreen(
                 )
             }
 
-            // Right Drawer (Quick Settings & Tools)
+            // Right Drawer (Quick Settings & Tools) - INSTANT ANIMATION
             AnimatedVisibility(
                 visible = drawerState == DrawerState.RIGHT,
-                enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(220)),
-                exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(200)),
+                enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(80)),
+                exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(60)),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 webApp?.let { app ->
