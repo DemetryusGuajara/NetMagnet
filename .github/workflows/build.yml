@@ -76,24 +76,55 @@ jobs:
         path: app/build/outputs/apk/debug/*.apk
         retention-days: 14
 
-    - name: Create Release
-      if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    - name: Compute short commit SHA
+      id: vars
+      run: echo "short=$(echo ${GITHUB_SHA} | cut -c1-8)" >> $GITHUB_OUTPUT
+
+    - name: Prepare release APK file
+      run: cp app/build/outputs/apk/debug/app-debug.apk NetMagnet-debug.apk
+
+    # Toda push no main/master gera um release para download imediato.
+    - name: Create Release (every push to main)
+      if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: build-${{ steps.vars.outputs.short }}
+        name: NetMagnet build-${{ steps.vars.outputs.short }}
+        body: |
+          ## NetMagnet build-${{ steps.vars.outputs.short }}
+
+          Build automático gerado a partir do commit `${{ github.sha }}`.
+
+          ### 📱 Download
+          - **APK (debug):** [NetMagnet-debug.apk](https://github.com/${{ github.repository }}/releases/download/build-${{ steps.vars.outputs.short }}/NetMagnet-debug.apk)
+
+          ### 🔧 Alterações
+          Veja o [histórico de commits](https://github.com/${{ github.repository }}/compare/${{ github.event.before }}...${{ github.sha }})
+        draft: false
+        prerelease: false
+        files: |
+          NetMagnet-debug.apk
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Create Release (version tag)
+      if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ github.ref_name }}
         name: NetMagnet ${{ github.ref_name }}
         body: |
           ## NetMagnet ${{ github.ref_name }}
-          
+
           ### 📱 Download
-          - **Debug APK**: [NetMagnet-debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-debug.apk)
-          
+          - **APK (debug):** [NetMagnet-debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-debug.apk)
+
           ### 🔧 Changes
           See [commit history](https://github.com/${{ github.repository }}/compare/${{ github.event.before }}...${{ github.sha }})
         draft: false
         prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
         files: |
-          app/build/outputs/apk/debug/app-debug.apk
+          NetMagnet-debug.apk
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -105,12 +136,12 @@ jobs:
         name: NetMagnet ${{ inputs.version }}
         body: |
           ## NetMagnet ${{ inputs.version }}
-          
+
           ### 📱 Download
-          - **Debug APK**: [NetMagnet-debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-debug.apk)
+          - **APK (debug):** [NetMagnet-debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-debug.apk)
         draft: false
         prerelease: false
         files: |
-          app/build/outputs/apk/debug/app-debug.apk
+          NetMagnet-debug.apk
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
