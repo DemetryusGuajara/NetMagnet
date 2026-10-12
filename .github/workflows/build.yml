@@ -3,17 +3,27 @@ name: Build NetMagnet APK
 on:
   push:
     branches: [ "main", "master" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g., v1.0.0)'
+        required: false
+        type: string
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # necessário para criar releases
 
     steps:
     - name: Checkout Repository
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # necessário para tags
 
     - name: Set up JDK 17
       uses: actions/setup-java@v4
@@ -55,3 +65,42 @@ jobs:
         name: NetMagnet-debug-apk
         path: app/build/outputs/apk/debug/*.apk
         retention-days: 14
+
+    - name: Create Release
+      if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ${{ github.ref_name }}
+        name: NetMagnet ${{ github.ref_name }}
+        body: |
+          ## NetMagnet ${{ github.ref_name }}
+          
+          ### 📱 Download
+          - **Debug APK**: [NetMagnet-debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-debug.apk)
+          
+          ### 🔧 Changes
+          See [commit history](https://github.com/${{ github.repository }}/compare/${{ github.event.before }}...${{ github.sha }})
+        draft: false
+        prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
+        files: |
+          app/build/outputs/apk/debug/app-debug.apk
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Create Release (manual with version input)
+      if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ${{ inputs.version }}
+        name: NetMagnet ${{ inputs.version }}
+        body: |
+          ## NetMagnet ${{ inputs.version }}
+          
+          ### 📱 Download
+          - **Debug APK**: [NetMagnet-debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-debug.apk)
+        draft: false
+        prerelease: false
+        files: |
+          app/build/outputs/apk/debug/app-debug.apk
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
