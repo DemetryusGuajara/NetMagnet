@@ -3,27 +3,57 @@ package com.example.generator.apk
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.android.apksig.ApkSigner
 import com.example.data.model.WebAppEntity
 import com.example.wrapper.WrapperActivity
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
+import java.security.KeyFactory
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.zip.ZipFile
 
+/**
+ * On-device APK engine.
+ *
+ * The generator app ships a tiny "template APK" (built from the :template
+ * module) that contains a real classes.dex, a real resources.arsc, real
+ * resources and a manifest whose package/label are plain literals. To export an
+ * app we:
+ *
+ *  1. rewrite the compiled AndroidManifest.xml (AXML) string pool to swap the
+ *     package name and the app label,
+ *  2. rewrite the package name inside resources.arsc,
+ *  3. replace every launcher icon with the user's chosen bitmap,
+ *  4. drop the template's old signature and add assets/netmagnet_config.json,
+ *  5. rebuild the ZIP preserving `resources.arsc` uncompressed and 4-byte
+ *     aligned (required on Android 11+),
+ *  6. sign the result with JAR (v1) + APK Signature Scheme v2 using Google's
+ *     apksig — the exact same technique apktool / APKTool M use when they
+ *     repackage and re-sign an APK.
+ */
 object ApkGenerator {
 
     private const val TAG = "ApkGenerator"
+
+    private const val TEMPLATE_ASSET = "template.apk"
+    private const val SIGNING_KEY_ASSET = "signing_key.der"
+    private const val SIGNING_CERT_ASSET = "signing_cert.der"
+    private const val CONFIG_ASSET = "assets/netmagnet_config.json"
+
+    private const val TEMPLATE_PACKAGE = "com.netmagnet.template"
+    private const val TEMPLATE_LABEL = "NetMagnet"
+
+    private val ICON_ENTRY = Regex("^res/(mipmap|drawable)[^/]*/ic_launcher\\.png$")
 
     /**
      * Creates a native Home Screen shortcut for the WebApp with the custom icon and title.
@@ -52,13 +82,7 @@ object ApkGenerator {
     }
 
     /**
-     * Exports a NetMagnet webapp package (.apk) containing the manifest, icons and config.
-     *
-     * NOTE: um APK standalone totalmente instalavel exige classes.dex compilado
-     * (via d8 a partir de um template LauncherActivity) + resources.arsc (via aapt2)
-     * + assinatura real (apksig). Isso e o proximo passo; este metodo gera o pacote
-     * com estrutura correta e digests validos, sem arquivos DEX/ARSC falsos que
-     * quebram o instalador e sem codigo binario manual que quebra o build.
+     * Builds a real, installable standalone APK for [app].
      */
     fun buildApk(
         context: Context,
@@ -68,111 +92,157 @@ object ApkGenerator {
         onProgress: (String) -> Unit
     ): Result<File> {
         return try {
-            onProgress("Iniciando estrutura do APK...")
-            val outputDir = File(context.getExternalFilesDir(null), "generated_apks").apply {
-                if (!exists()) mkdirs()
-            }
-            val sanitizedName = (apkName ?: app.name).replace(Regex("[^a-zA-Z0-9_]"), "_")
-            val packageName = "com.netmagnet.${sanitizedName.lowercase()}"
-            val apkFile = File(outputDir, "${sanitizedName}.apk")
-            if (apkFile.exists()) apkFile.delete()
+            onProgress("Lendo o motor de build (template)...")
+            val templateBytes = readAsset(context, TEMPLATE_ASSET)
+                ?: return Result.failure(
+                    IllegalStateException(
+                        "Template de build ausente (assets/$TEMPLATE_ASSET). " +
+                            "O CI precisa gerar o módulo :template e copiá-lo para os assets do app."
+                    )
+                )
 
-            onProgress("Gerando AndroidManifest.xml...")
-            val manifestXml = generateManifest(packageName, app.name)
+            val packageName = buildPackageName(app)
+            val label = (apkName ?: app.name).ifBlank { "WebApp" }
+            onProgress("Aplicando nome do app e pacote...")
 
-            onProgress("Preparando icones...")
-            val iconXxxhdpi = iconBitmapToPng(iconBitmap)
-            val entries = linkedMapOf<String, ByteArray>(
-                "AndroidManifest.xml" to manifestXml.toByteArray(Charsets.UTF_8),
-                "assets/netmagnet_config.json" to generateConfigJson(app, packageName).toByteArray(Charsets.UTF_8),
-                "res/drawable-mdpi/ic_launcher.png" to resizeIcon(iconXxxhdpi, 48),
-                "res/drawable-hdpi/ic_launcher.png" to resizeIcon(iconXxxhdpi, 72),
-                "res/drawable-xhdpi/ic_launcher.png" to resizeIcon(iconXxxhdpi, 96),
-                "res/drawable-xxhdpi/ic_launcher.png" to resizeIcon(iconXxxhdpi, 144),
-                "res/drawable-xxxhdpi/ic_launcher.png" to iconXxxhdpi,
-                "res/drawable-mdpi/ic_launcher_round.png" to resizeIcon(iconXxxhdpi, 48),
-                "res/drawable-hdpi/ic_launcher_round.png" to resizeIcon(iconXxxhdpi, 72),
-                "res/drawable-xhdpi/ic_launcher_round.png" to resizeIcon(iconXxxhdpi, 96),
-                "res/drawable-xxhdpi/ic_launcher_round.png" to resizeIcon(iconXxxhdpi, 144),
-                "res/drawable-xxxhdpi/ic_launcher_round.png" to iconXxxhdpi
-            )
+            // Work from a real file because ZipFile needs random access.
+            val templateFile = File(context.cacheDir, "netmagnet-template.apk")
+            templateFile.writeBytes(templateBytes)
 
-            onProgress("Gerando assinatura (MANIFEST.MF)...")
-            entries["META-INF/MANIFEST.MF"] = buildManifestMf(entries).toByteArray(Charsets.UTF_8)
+            val unsigned = File(context.cacheDir, "netmagnet-unsigned.apk")
+            if (unsigned.exists()) unsigned.delete()
 
-            onProgress("Empacotando APK...")
-            FileOutputStream(apkFile).use { fos ->
-                ZipOutputStream(BufferedOutputStream(fos)).use { zos ->
-                    for ((name, data) in entries) {
-                        writeZipEntry(zos, name, data)
+            onProgress("Reempacotando recursos e ícones...")
+            FileOutputStream(unsigned).use { fos ->
+                val writer = SimpleZipWriter(fos)
+                val zip = ZipFile(templateFile)
+                try {
+                    val replacements = mapOf(
+                        TEMPLATE_PACKAGE to packageName,
+                        TEMPLATE_LABEL to label
+                    )
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        if (entry.isDirectory) continue
+                        val name = entry.name
+                        // Drop the template's own signature; apksig adds a new one.
+                        if (name.startsWith("META-INF/")) continue
+
+                        val raw = zip.getInputStream(entry).use { it.readBytes() }
+                        when {
+                            name == "AndroidManifest.xml" ->
+                                writer.addEntry(name, AxmlPatcher.patchStrings(raw, replacements))
+
+                            name == "resources.arsc" ->
+                                writer.addEntry(name, ArscPatcher.patchPackageName(raw, packageName), align = true)
+
+                            ICON_ENTRY.matches(name) -> {
+                                val size = densityFor(name)
+                                writer.addEntry(name, if (size != null) resizeIconPng(iconBitmap, size) else raw)
+                            }
+
+                            else -> writer.addEntry(name, raw)
+                        }
                     }
+                } finally {
+                    zip.close()
+                    templateFile.delete()
                 }
+
+                writer.addEntry(
+                    CONFIG_ASSET,
+                    generateConfigJson(app, packageName).toByteArray(Charsets.UTF_8)
+                )
+                writer.finish()
             }
 
-            Log.w(TAG, "Pacote exportado sem classes.dex/resources.arsc/assinatura apksig. " +
-                "APK standalone instalavel = proximo passo (template DEX via d8 + ARSC via aapt2 + apksig).")
-            onProgress("Pacote gerado com sucesso!")
+            onProgress("Assinando APK (v1 + v2)...")
+            val outputDir = File(context.getExternalFilesDir(null), "generated_apks").apply { mkdirs() }
+            val apkFile = File(outputDir, "${sanitizeFileName(label)}.apk")
+            if (apkFile.exists()) apkFile.delete()
+            signApk(context, unsigned, apkFile)
+            if (unsigned.exists()) unsigned.delete()
+
+            if (!apkFile.exists() || apkFile.length() == 0L) {
+                return Result.failure(IllegalStateException("Falha ao gerar o APK assinado"))
+            }
+
+            onProgress("APK pronto: ${apkFile.name} (${apkFile.length() / 1024} KB)")
             Result.success(apkFile)
         } catch (e: Exception) {
-            Log.e(TAG, "Error building APK", e)
+            Log.e(TAG, "Falha ao gerar APK", e)
             Result.failure(e)
         }
     }
 
-    private fun generateManifest(packageName: String, appName: String): String {
-        val safeName = appName
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-        return """<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="$packageName"
-    android:versionCode="1"
-    android:versionName="1.0">
+    /**
+     * Signs [input] with JAR (v1) + APK Signature Scheme v2 and writes [output].
+     */
+    private fun signApk(context: Context, input: File, output: File) {
+        val keyBytes = readAsset(context, SIGNING_KEY_ASSET)
+            ?: error("Chave de assinatura ausente (assets/$SIGNING_KEY_ASSET)")
+        val certBytes = readAsset(context, SIGNING_CERT_ASSET)
+            ?: error("Certificado de assinatura ausente (assets/$SIGNING_CERT_ASSET)")
 
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+        val privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyBytes))
+        val certificate = CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(certBytes)) as X509Certificate
 
-    <application
-        android:allowBackup="true"
-        android:icon="@drawable/ic_launcher"
-        android:label="$safeName"
-        android:roundIcon="@drawable/ic_launcher_round"
-        android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:usesCleartextTraffic="true"
-        android:extractNativeLibs="true">
+        val signerConfig = ApkSigner.SignerConfig.Builder(
+            "NetMagnet",
+            privateKey,
+            listOf(certificate)
+        ).build()
 
-        <activity
-            android:name=".LauncherActivity"
-            android:exported="true"
-            android:label="$safeName"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+        ApkSigner.Builder(listOf(signerConfig))
+            .setInputApk(input)
+            .setOutputApk(output)
+            .setV1SigningEnabled(true)
+            .setV2SigningEnabled(true)
+            .setMinSdkVersion(24)
+            .setOtherSignersSignaturesPreserved(false)
+            .build()
+            .sign()
+    }
 
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${packageName}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
+    private fun buildPackageName(app: WebAppEntity): String {
+        var base = app.name.lowercase().replace(Regex("[^a-z0-9]"), "")
+        if (base.isEmpty() || base[0].isDigit()) {
+            base = "app$base"
+        }
+        base = base.take(20)
+        val hash = (app.id.hashCode().toLong() and 0xFFFFFFFFL)
+            .toString(16)
+            .padStart(8, '0')
+            .takeLast(6)
+        return "com.netmagnet.$base$hash"
+    }
 
-    </application>
-</manifest>""".trimIndent()
+    private fun densityFor(entryName: String): Int? = when {
+        entryName.contains("ldpi") -> 36
+        entryName.contains("xxxhdpi") -> 192
+        entryName.contains("xxhdpi") -> 144
+        entryName.contains("xhdpi") -> 96
+        entryName.contains("hdpi") -> 72
+        entryName.contains("mdpi") -> 48
+        entryName.contains("nodpi") -> null
+        entryName.contains("anydpi") -> null
+        else -> 48
+    }
+
+    private fun resizeIconPng(source: Bitmap, size: Int): ByteArray {
+        val scaled = if (source.width == size && source.height == size) {
+            source
+        } else {
+            Bitmap.createScaledBitmap(source, size, size, true)
+        }
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
+        if (scaled !== source) {
+            scaled.recycle()
+        }
+        return out.toByteArray()
     }
 
     private fun generateConfigJson(app: WebAppEntity, packageName: String): String {
@@ -186,46 +256,25 @@ object ApkGenerator {
   "createdAt": ${System.currentTimeMillis()},
   "desktopMode": ${app.desktopMode},
   "adblockEnabled": ${app.adblockEnabled},
-  "cookieBlockerEnabled": ${app.cookieFooterBlockEnabled},
-  "backgroundPlayback": ${app.backgroundPlaybackEnabled},
-  "jsEnabled": ${app.jsEnabled}
+  "cookieFooterBlockEnabled": ${app.cookieFooterBlockEnabled},
+  "backgroundPlaybackEnabled": ${app.backgroundPlaybackEnabled},
+  "jsEnabled": ${app.jsEnabled},
+  "themeMode": "${esc(app.themeMode)}"
 }""".trimIndent()
     }
 
-    private fun iconBitmapToPng(iconBitmap: Bitmap): ByteArray {
-        ByteArrayOutputStream().use { out ->
-            iconBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            return out.toByteArray()
-        }
+    private fun sanitizeFileName(name: String): String {
+        val cleaned = name
+            .replace(Regex("[^a-zA-Z0-9 _-]"), "")
+            .trim()
+            .replace(Regex("\\s+"), "_")
+        return cleaned.ifEmpty { "app" }
     }
 
-    private fun resizeIcon(iconPng: ByteArray, targetSize: Int): ByteArray {
-        return try {
-            val src = BitmapFactory.decodeByteArray(iconPng, 0, iconPng.size) ?: return iconPng
-            if (src.width == targetSize && src.height == targetSize) return iconPng
-            val scaled = Bitmap.createScaledBitmap(src, targetSize, targetSize, true)
-            ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
-                out.toByteArray()
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "resizeIcon failed, using original", e)
-            iconPng
-        }
-    }
-
-    private fun buildManifestMf(entries: Map<String, ByteArray>): String {
-        val sb = StringBuilder()
-        sb.append("Manifest-Version: 1.0\n")
-        sb.append("Created-By: NetMagnet\n")
-        sb.append("\n")
-        for ((name, data) in entries) {
-            if (name.startsWith("META-INF/")) continue
-            sb.append("Name: ").append(name).append("\n")
-            sb.append("SHA-256-Digest: ").append(sha256Base64(data)).append("\n")
-            sb.append("\n")
-        }
-        return sb.toString()
+    private fun readAsset(context: Context, name: String): ByteArray? = try {
+        context.assets.open(name).use { it.readBytes() }
+    } catch (e: Exception) {
+        null
     }
 
     /**
@@ -245,7 +294,7 @@ object ApkGenerator {
     }
 
     /**
-     * Shares the APK via Android Sharesheet
+     * Shares the APK via Android Sharesheet.
      */
     fun shareApk(context: Context, apkFile: File) {
         val uri = FileProvider.getUriForFile(
@@ -260,23 +309,5 @@ object ApkGenerator {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(shareIntent, "Compartilhar APK"))
-    }
-
-    private fun writeZipEntry(zos: ZipOutputStream, name: String, data: ByteArray) {
-        val entry = ZipEntry(name).apply {
-            time = System.currentTimeMillis()
-        }
-        zos.putNextEntry(entry)
-        zos.write(data)
-        zos.closeEntry()
-    }
-
-    private fun sha256Base64(data: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(data)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            java.util.Base64.getEncoder().encodeToString(digest)
-        } else {
-            android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP)
-        }
     }
 }

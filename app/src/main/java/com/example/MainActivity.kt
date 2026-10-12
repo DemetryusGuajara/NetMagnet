@@ -418,7 +418,7 @@ fun GeneratorScreen(
 
                                     result.onSuccess { apkFile ->
                                         Toast.makeText(context, "APK gerado: ${apkFile.name}", Toast.LENGTH_LONG).show()
-                                        ApkGenerator.shareApk(context, apkFile)
+                                        ApkGenerator.installApk(context, apkFile)
                                     }.onFailure { err ->
                                         Toast.makeText(context, "Erro na geração: ${err.message}", Toast.LENGTH_LONG).show()
                                     }
@@ -520,7 +520,8 @@ fun GeneratorScreen(
                                 }
                                 buildProgressMessage = null
                                 result.onSuccess { apk ->
-                                    ApkGenerator.shareApk(context, apk)
+                                    Toast.makeText(context, "APK gerado: ${apk.name}", Toast.LENGTH_LONG).show()
+                                    ApkGenerator.installApk(context, apk)
                                 }
                             }
                         },

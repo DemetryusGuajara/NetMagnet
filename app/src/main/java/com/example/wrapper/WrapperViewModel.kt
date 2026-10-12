@@ -132,20 +132,26 @@ class WrapperViewModel(application: Application) : AndroidViewModel(application)
                     _customCss.value = it
                 }
             }
+
+            // Observe bookmarks for the currently active account. Using
+            // collectLatest means switching accounts re-subscribes cleanly,
+            // and any DB change (add/edit/delete/reorder) refreshes the UI.
+            launch {
+                _activeAccount.collectLatest { acc ->
+                    if (acc == null) {
+                        _bookmarks.value = emptyList()
+                    } else {
+                        dao.getBookmarksForAccount(acc.id).collect {
+                            _bookmarks.value = it
+                        }
+                    }
+                }
+            }
         }
     }
 
     fun setActiveAccount(account: AccountEntity) {
         _activeAccount.value = account
-        loadBookmarksForAccount(account.id)
-    }
-
-    private fun loadBookmarksForAccount(accountId: String) {
-        viewModelScope.launch {
-            dao.getBookmarksForAccount(accountId).collect {
-                _bookmarks.value = it
-            }
-        }
     }
 
     // Drawer Controls
@@ -241,6 +247,42 @@ class WrapperViewModel(application: Application) : AndroidViewModel(application)
     fun addBookmark(bookmark: BookmarkEntity) {
         viewModelScope.launch {
             dao.insertBookmark(bookmark)
+        }
+    }
+
+    /**
+     * Saves the currently open page as a favorite on the active account,
+     * creating a default account first if none exists yet.
+     */
+    fun addCurrentPageToFavorites(title: String, url: String) {
+        viewModelScope.launch {
+            val app = _webApp.value ?: return@launch
+            var account = _activeAccount.value
+            if (account == null) {
+                account = dao.getAccountsForWebApp(app.id).first().firstOrNull()
+                    ?: AccountEntity(
+                        id = UUID.randomUUID().toString(),
+                        webAppId = app.id,
+                        name = "Principal",
+                        iconName = "Person",
+                        colorHex = "#80D8FF",
+                        isDefault = true
+                    ).also { dao.insertAccount(it) }
+                _activeAccount.value = account
+            }
+            val safeUrl = url.ifBlank { app.url }
+            dao.insertBookmark(
+                BookmarkEntity(
+                    id = UUID.randomUUID().toString(),
+                    accountId = account.id,
+                    webAppId = app.id,
+                    title = title.ifBlank { safeUrl },
+                    url = safeUrl,
+                    iconName = "Bookmark",
+                    colorHex = account.colorHex,
+                    orderIndex = _bookmarks.value.size
+                )
+            )
         }
     }
 

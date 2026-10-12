@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Template manifest. The generator rewrites the literal package name
+  ("com.netmagnet.template") and the literal label ("NetMagnet") inside the
+  compiled binary AndroidManifest.xml, then re-signs the whole APK.
+
+  IMPORTANT:
+  - Keep android:label as a LITERAL string (not @string/...) so the generator
+    can swap it in the AXML string pool.
+  - Keep the activity android:name fully qualified so renaming the manifest
+    package does not break class resolution.
+  - Use a plain drawable/mipmap PNG icon (no adaptive-icon XML) so replacing
+    res/mipmap-*/ic_launcher.png actually changes the launcher icon.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <application
+        android:allowBackup="true"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="NetMagnet"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name="com.netmagnet.template.TemplateActivity"
+            android:exported="true"
+            android:label="NetMagnet"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+    </application>
+
+</manifest>

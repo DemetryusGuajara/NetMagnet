@@ -45,14 +45,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.R
 import com.example.data.model.AccountEntity
-import com.example.data.model.BookmarkEntity
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.NetMagnetTheme
 import com.example.wrapper.components.*
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
-import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -230,22 +228,8 @@ fun WrapperScreen(
                     },
                     onOpenAccounts = { showAccountsDialog = true },
                     onAddCurrentPageToFavorites = {
-                        val currentAccId = activeAccount?.id ?: ""
-                        if (currentAccId.isNotBlank()) {
-                            viewModel.addBookmark(
-                                BookmarkEntity(
-                                    id = UUID.randomUUID().toString(),
-                                    accountId = currentAccId,
-                                    webAppId = webApp?.id ?: "",
-                                    title = if (currentTitle.isNotBlank()) currentTitle else currentUrl,
-                                    url = currentUrl,
-                                    iconName = "Bookmark",
-                                    colorHex = activeAccount?.colorHex ?: "#80D8FF",
-                                    orderIndex = bookmarks.size
-                                )
-                            )
-                            Toast.makeText(context, "Favorito adicionado!", Toast.LENGTH_SHORT).show()
-                        }
+                        viewModel.addCurrentPageToFavorites(currentTitle, currentUrl)
+                        Toast.makeText(context, "Favorito adicionado!", Toast.LENGTH_SHORT).show()
                     },
                     onOpenManageFavorites = { showFavoritesDialog = true }
                 )

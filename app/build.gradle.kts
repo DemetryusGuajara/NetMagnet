@@ -58,6 +58,9 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+    // Required so the bundled apksig library (java.util.Base64 / java.time)
+    // works on every supported Android version (minSdk 24).
+    isCoreLibraryDesugaringEnabled = true
   }
   buildFeatures {
     compose = true
@@ -141,4 +144,10 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+
+  // On-device APK engine: patches the bundled template APK and re-signs it
+  // with real JAR (v1) + APK Signature Scheme v2 signatures — same technique
+  // used by apktool / APKTool M, via Google's own apksig.
+  implementation(libs.apksig)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
 }

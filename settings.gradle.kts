@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "NetMagnet"
 
 include(":app")
+include(":template")

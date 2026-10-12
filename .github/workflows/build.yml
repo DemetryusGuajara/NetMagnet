@@ -56,8 +56,18 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
         fi
 
+    - name: Build template APK (the engine skeleton used by the generator)
+      run: ./gradlew :template:assembleDebug --no-configuration-cache --stacktrace || gradle :template:assembleDebug --no-configuration-cache --stacktrace
+
+    - name: Embed template APK into the app assets
+      run: |
+        set -e
+        mkdir -p app/src/main/assets
+        cp template/build/outputs/apk/debug/template-debug.apk app/src/main/assets/template.apk
+        ls -la app/src/main/assets
+
     - name: Build Debug APK
-      run: ./gradlew assembleDebug --stacktrace || gradle assembleDebug --stacktrace
+      run: ./gradlew assembleDebug --no-configuration-cache --stacktrace || gradle assembleDebug --no-configuration-cache --stacktrace
 
     - name: Upload Debug APK Artifact
       uses: actions/upload-artifact@v4
