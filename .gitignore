@@ -16,3 +16,5 @@
 local.properties
 .env
 debug.keystore
+# Arquivo interno de reporte de erros (nao commitar)
+Erro.md

@@ -36,15 +36,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInsets
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.R
 import com.example.data.model.AccountEntity
@@ -138,14 +135,18 @@ fun WrapperScreen(
             AppThemeMode.DARK -> true
         }
 
-        val windowInsets = LocalWindowInsets.current
-        val insetsController = remember { WindowInsetsControllerCompat(context.window, context.window.decorView) }
+        val activity = context as? Activity
+        val insetsController = remember(activity) {
+            activity?.window?.let { win -> WindowInsetsControllerCompat(win, win.decorView) }
+        }
 
         // Configure system bars for edge-to-edge experience
         LaunchedEffect(themeMode, isFullscreen) {
-            insetsController.isAppearanceLightStatusBars = !isDark
-            insetsController.isAppearanceLightNavigationBars = !isDark
-            insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController?.let {
+                it.isAppearanceLightStatusBars = !isDark
+                it.isAppearanceLightNavigationBars = !isDark
+                it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         }
 
         Box(
