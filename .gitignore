@@ -21,3 +21,4 @@ Erro.md
 # Template APK gerado pelo modulo :template e copiado pelo CI (nao commitar)
 /app/src/main/assets/template.apk
 /template/build
+/erro.md
