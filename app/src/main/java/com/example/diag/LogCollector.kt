@@ -19,9 +19,12 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * File-based diagnostics, active ONLY in the "dev" build variant
- * (BuildConfig.FILE_LOGGING == true). The normal release build never
- * touches this code, so there is zero overhead / privacy impact there.
+ * File-based diagnostics, active in the official build
+ * (BuildConfig.FILE_LOGGING == true, on for the "dev" build type that ships
+ * to users). Debug builds have it compiled out, so zero overhead there.
+ * Everything stays on-device: logs live in the app's own files (plus
+ * Downloads/NetMagnet after a crash, with a Toast) and are only shared
+ * when the user explicitly exports them — nothing is ever transmitted.
  *
  * Installed from THREE places (first one wins, install is idempotent):
  *  - LogInitProvider (a ContentProvider with initOrder=100, runs BEFORE

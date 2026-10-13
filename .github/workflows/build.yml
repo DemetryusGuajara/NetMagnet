@@ -78,21 +78,20 @@ jobs:
         cp template/build/outputs/apk/debug/template-debug.apk app/src/main/assets/template.apk
         ls -la app/src/main/assets
 
-    - name: Build Release + Dev APKs and Release AAB (signed with the upload key)
+    - name: Build official APK + AAB (dev type, signed with the upload key)
       env:
         KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
         STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-      run: ./gradlew assembleRelease assembleDev bundleRelease --no-configuration-cache --stacktrace || gradle assembleRelease assembleDev bundleRelease --no-configuration-cache --stacktrace
+      run: ./gradlew assembleDev bundleDev --no-configuration-cache --stacktrace || gradle assembleDev bundleDev --no-configuration-cache --stacktrace
 
     - name: Upload APK + AAB Artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: NetMagnet-apks-aab
+        name: NetMagnet-official
         path: |
-          app/build/outputs/apk/release/*.apk
           app/build/outputs/apk/dev/*.apk
-          app/build/outputs/bundle/release/*.aab
+          app/build/outputs/bundle/dev/*.aab
         retention-days: 14
 
     - name: Compute short commit SHA
@@ -103,15 +102,14 @@ jobs:
       id: ver
       run: echo "ver=$(grep -oP 'versionName = \"\K[^\"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
 
-    # Official build + diagnostic twin (same app + upload-key signature,
-    # the -dev one also records crashes/logcat to a file) + the AAB
-    # required by Google Play.
-    - name: Prepare release APK files
+    # Official APK + the AAB required by Google Play. Both come from the
+    # "dev" build type (release-grade + built-in diagnostics) and share the
+    # upload-key signature and applicationId, so releases update in place.
+    - name: Prepare release files
       run: |
         set -e
-        cp app/build/outputs/apk/release/app-release.apk "NetMagnet-v${{ steps.ver.outputs.ver }}.apk"
-        cp app/build/outputs/apk/dev/app-dev.apk "NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk"
-        cp app/build/outputs/bundle/release/app-release.aab "NetMagnet-v${{ steps.ver.outputs.ver }}.aab"
+        cp app/build/outputs/apk/dev/app-dev.apk "NetMagnet-v${{ steps.ver.outputs.ver }}.apk"
+        cp app/build/outputs/bundle/dev/app-dev.aab "NetMagnet-v${{ steps.ver.outputs.ver }}.aab"
         ls -la NetMagnet-*.apk NetMagnet-*.aab
 
     # Toda push no main/master gera um release para download imediato.
@@ -128,8 +126,7 @@ jobs:
 
           ### 📱 Download
           - **APK oficial:** [NetMagnet-v${{ steps.ver.outputs.ver }}.apk](https://github.com/${{ github.repository }}/releases/download/build-${{ steps.vars.outputs.short }}/NetMagnet-v${{ steps.ver.outputs.ver }}.apk)
-          - **APK de diagnóstico (-dev):** [NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk](https://github.com/${{ github.repository }}/releases/download/build-${{ steps.vars.outputs.short }}/NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk)
-            Mesma versão, mas registra tudo em arquivo e salva crashes automaticamente (sem root: Downloads/NetMagnet ou via Settings > Sobre > Exportar log).
+            Com diagnóstico embutido: se algo falhar, Settings > Sobre > Exportar / salvar… gera o .txt para o bug report.
           - **AAB p/ Play Store:** [NetMagnet-v${{ steps.ver.outputs.ver }}.aab](https://github.com/${{ github.repository }}/releases/download/build-${{ steps.vars.outputs.short }}/NetMagnet-v${{ steps.ver.outputs.ver }}.aab)
             Formato exigido pelo Google Play (App Bundle, assinado com a chave de upload).
 
@@ -139,7 +136,6 @@ jobs:
         prerelease: false
         files: |
           NetMagnet-v${{ steps.ver.outputs.ver }}.apk
-          NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk
           NetMagnet-v${{ steps.ver.outputs.ver }}.aab
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -155,8 +151,7 @@ jobs:
 
           ### 📱 Download
           - **APK oficial:** [NetMagnet-v${{ steps.ver.outputs.ver }}.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-v${{ steps.ver.outputs.ver }}.apk)
-          - **APK de diagnóstico (-dev):** [NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk)
-            Mesma versão, mas registra tudo em arquivo e salva crashes automaticamente (sem root: Downloads/NetMagnet ou via Settings > Sobre > Exportar log).
+            Com diagnóstico embutido: se algo falhar, Settings > Sobre > Exportar / salvar… gera o .txt para o bug report.
           - **AAB p/ Play Store:** [NetMagnet-v${{ steps.ver.outputs.ver }}.aab](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-v${{ steps.ver.outputs.ver }}.aab)
             Formato exigido pelo Google Play (App Bundle, assinado com a chave de upload).
 
@@ -166,7 +161,6 @@ jobs:
         prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
         files: |
           NetMagnet-v${{ steps.ver.outputs.ver }}.apk
-          NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk
           NetMagnet-v${{ steps.ver.outputs.ver }}.aab
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -182,15 +176,13 @@ jobs:
 
           ### 📱 Download
           - **APK oficial:** [NetMagnet-v${{ steps.ver.outputs.ver }}.apk](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-v${{ steps.ver.outputs.ver }}.apk)
-          - **APK de diagnóstico (-dev):** [NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk)
-            Mesma versão, mas registra tudo em arquivo e salva crashes automaticamente (sem root: Downloads/NetMagnet ou via Settings > Sobre > Exportar log).
+            Com diagnóstico embutido: se algo falhar, Settings > Sobre > Exportar / salvar… gera o .txt para o bug report.
           - **AAB p/ Play Store:** [NetMagnet-v${{ steps.ver.outputs.ver }}.aab](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-v${{ steps.ver.outputs.ver }}.aab)
             Formato exigido pelo Google Play (App Bundle, assinado com a chave de upload).
         draft: false
         prerelease: false
         files: |
           NetMagnet-v${{ steps.ver.outputs.ver }}.apk
-          NetMagnet-v${{ steps.ver.outputs.ver }}-dev.apk
           NetMagnet-v${{ steps.ver.outputs.ver }}.aab
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -44,30 +44,21 @@ android {
   }
 
   buildTypes {
-    release {
-      isCrunchPngs = false
-      isMinifyEnabled = false
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
-    }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
-    // Diagnostic twin of release: byte-identical behavior, plus continuous
-    // file logging (crashes + logcat) for bug reports. Same applicationId
-    // and upload-key signature, so it installs/updates interchangeably
-    // with the normal release. Label/version overridden to tell them apart.
+    // THE official build: release-grade (upload-key signature, not
+    // debuggable) with built-in file logging (crashes + logcat) so users
+    // can attach the diagnostic .txt to bug reports. Same applicationId as
+    // always, so every release updates in place without losing data.
     // NOTE: custom build types need create("dev") — Kotlin DSL only has
     // built-in accessors for debug/release.
     create("dev") {
       signingConfig = signingConfigs.getByName("release")
       isMinifyEnabled = false
       buildConfigField("boolean", "FILE_LOGGING", "true")
-      versionNameSuffix = "-dev"
     }
   }
   compileOptions {

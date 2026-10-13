@@ -109,8 +109,8 @@
 
     <!-- Diagnostics (dev build variant only) -->
     <string name="diag_export_log">Exportar registro de diagnóstico</string>
-    <string name="diag_log_hint">Versión de diagnóstico: registra todo en un archivo y guarda los fallos automáticamente. Envía el .txt al desarrollador.</string>
-    <string name="diag_dev_active">DEV • registro activo</string>
+    <string name="diag_log_hint">Esta app registra diagnósticos en un archivo y guarda los fallos automáticamente. Adjunta el .txt al reportar fallos.</string>
+    <string name="diag_dev_active">Diagnóstico activo</string>
     <string name="diag_test_log">Probar registro</string>
     <string name="diag_export_save">Exportar / guardar…</string>
     <string name="diag_share">Compartir</string>

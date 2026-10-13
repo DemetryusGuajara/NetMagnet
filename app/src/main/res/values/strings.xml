@@ -109,8 +109,8 @@
 
     <!-- Diagnostics (dev build variant only) -->
     <string name="diag_export_log">Export Diagnostic Log</string>
-    <string name="diag_log_hint">Diagnostic build: records everything to a file and auto-saves crashes. Send the .txt to the developer.</string>
-    <string name="diag_dev_active">DEV • logging on</string>
+    <string name="diag_log_hint">This app records diagnostics to a file and auto-saves crashes. Attach the .txt when reporting bugs.</string>
+    <string name="diag_dev_active">Diagnostics on</string>
     <string name="diag_test_log">Test log</string>
     <string name="diag_export_save">Export / save…</string>
     <string name="diag_share">Share</string>
