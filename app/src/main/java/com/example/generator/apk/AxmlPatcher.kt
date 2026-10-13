@@ -9,10 +9,14 @@ import java.nio.charset.StandardCharsets
  * Dependency-free rewriter for the compiled binary `AndroidManifest.xml` (AXML).
  *
  * AXML is a chunked format whose first chunk is a string pool and whose XML
- * chunks reference strings by *index*. We rebuild the string pool applying a
- * set of replacements (same count, same order), then re-emit the document.
+ * chunks reference strings by *index*. We rebuild the string pool applying
+ * substring replacements (package prefix and label, so derived strings like
+ * the activity class name are rewritten too), then re-emit the document.
  * Every element/attribute still points at the same index, so the rest of the
  * manifest stays valid. Only the file size and the string-pool chunk change.
+ *
+ * All ResChunk sizes must stay 4-byte aligned, so the rebuilt pool data is
+ * zero-padded up to a multiple of 4 (aapt/aapt2 reject unaligned chunks).
  */
 object AxmlPatcher {
 
@@ -77,13 +81,25 @@ object AxmlPatcher {
         val encoded = ArrayList<ByteArray>(stringCount)
         var dataSize = 0
         for (s in strings) {
-            val bytes = encodeString(replacements[s] ?: s, isUtf8)
+            // Substring (not exact-match) replacement so that derived strings
+            // such as "com.netmagnet.template.TemplateActivity" are rewritten
+            // too; otherwise the generated app crashes on launch.
+            var updated = s
+            for ((old, new) in replacements) {
+                if (old.isNotEmpty()) {
+                    updated = updated.replace(old, new)
+                }
+            }
+            val bytes = encodeString(updated, isUtf8)
             encoded.add(bytes)
             dataSize += bytes.size
         }
 
         val newStringsStart = STRING_POOL_HEADER_SIZE + stringCount * 4
-        val poolSize = newStringsStart + dataSize
+        val unalignedSize = newStringsStart + dataSize
+        // ResChunk sizes must be multiples of 4; pad the string data with zeros.
+        val pad = ((4 - (unalignedSize % 4)) % 4)
+        val poolSize = unalignedSize + pad
 
         val out = ByteArrayOutputStream(poolSize)
         val h = ByteBuffer.allocate(STRING_POOL_HEADER_SIZE).order(ByteOrder.LITTLE_ENDIAN)
@@ -107,6 +123,7 @@ object AxmlPatcher {
         for (e in encoded) {
             out.write(e)
         }
+        repeat(pad) { out.write(0) }
         return out.toByteArray()
     }
 
