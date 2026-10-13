@@ -59,6 +59,14 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Dev builds only: installs the file logger before Application.onCreate,
+             so even crashes during provider/Firebase init are captured. -->
+        <provider
+            android:name=".diag.LogInitProvider"
+            android:authorities="${applicationId}.loginit"
+            android:exported="false"
+            android:initOrder="100" />
+
     </application>
 
 </manifest>

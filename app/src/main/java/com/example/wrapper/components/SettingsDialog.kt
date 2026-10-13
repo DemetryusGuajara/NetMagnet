@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,6 +62,21 @@ fun SettingsDialog(
     val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(0) } // 0: Privacy, 1: Backup, 2: Language, 3: About
     val scrollState = rememberScrollState()
+
+    // Dev builds: Storage Access Framework picker (save the log anywhere).
+    val safExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ok = com.example.diag.LogCollector.writeExportTo(context, uri)
+            Toast.makeText(
+                context,
+                if (ok) context.getString(R.string.diag_saved)
+                else context.getString(R.string.diag_save_failed),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -530,17 +547,60 @@ private fun AboutTabContent() {
                 )
             }
 
-            // Diagnostic builds only: one-tap export of the file log.
+            // Diagnostic builds only: status + self-test + export (save anywhere).
             if (BuildConfig.FILE_LOGGING) {
-                FilledTonalButton(
-                    onClick = { com.example.diag.LogCollector.exportAndShare(context) }
+                var diagStatus by remember {
+                    mutableStateOf(com.example.diag.LogCollector.statusText(context))
+                }
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.BugReport,
-                        contentDescription = null
+                    Text(
+                        text = stringResource(R.string.diag_dev_active),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = stringResource(R.string.diag_export_log))
+                }
+                // Tap the path to copy it.
+                Text(
+                    text = diagStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.clickable {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("logpath", diagStatus))
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.diag_path_copied),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        8.dp,
+                        Alignment.CenterHorizontally
+                    )
+                ) {
+                    FilledTonalButton(onClick = {
+                        diagStatus = com.example.diag.LogCollector.writeTestEntry(context)
+                        Toast.makeText(context, diagStatus, Toast.LENGTH_LONG).show()
+                    }) {
+                        Text(text = stringResource(R.string.diag_test_log))
+                    }
+                    FilledTonalButton(onClick = {
+                        safExporter.launch(com.example.diag.LogCollector.suggestFileName())
+                    }) {
+                        Text(text = stringResource(R.string.diag_export_save))
+                    }
+                }
+                TextButton(onClick = {
+                    com.example.diag.LogCollector.exportAndShare(context)
+                }) {
+                    Text(text = stringResource(R.string.diag_share))
                 }
                 Text(
                     text = stringResource(R.string.diag_log_hint),

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -15,40 +16,56 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * File-based diagnostics, active ONLY in the "dev" build variant
  * (BuildConfig.FILE_LOGGING == true). The normal release build never
  * touches this code, so there is zero overhead / privacy impact there.
  *
+ * Installed from THREE places (first one wins, install is idempotent):
+ *  - LogInitProvider (a ContentProvider with initOrder=100, runs BEFORE
+ *    Application.onCreate — even before FirebaseInitProvider — so crashes
+ *    during provider/Firebase init are still captured);
+ *  - NetMagnetApp.onCreate();
+ *  - MainActivity.onCreate() (belt and braces).
+ *
  * What it does:
- *  - on every start, appends a launch marker to logs/netmagnet-log.txt
- *    (external files dir — no permission needed, no root needed);
+ *  - on every start, appends a launch marker to logs/netmagnet-dev-log.txt
+ *    (external files dir — no permission needed, no root needed) and mirrors
+ *    every line to logcat;
  *  - installs an UncaughtExceptionHandler that writes a full crash report
  *    (timestamp, version, device, thread, stack trace + last log lines)
  *    to logs/crash-<ts>.txt, then delegates to the previous handler;
  *  - captures logcat continuously into the same file (rotation ~1 MB);
  *  - on the next launch after a crash, copies the crash report into the
- *    public Downloads/NetMagnet folder (MediaStore, API 29+) so it can be
- *    grabbed with any file manager and sent to the developer;
- *  - exportAndShare() builds a single diagnostic .txt and opens the share
- *    sheet (FileProvider) — reachable from Settings > About.
+ *    public Downloads/NetMagnet folder (MediaStore, API 29+) and remembers
+ *    it for the in-app "crash detected" dialog;
+ *  - export: SAF file picker (save anywhere), share sheet, or MediaStore.
  */
 object LogCollector {
 
     private const val TAG = "NetMagnetLog"
     private const val LOG_FILE = "netmagnet-dev-log.txt"
     private const val CRASH_FLAG = "previous-run-crashed.flag"
-    private const val MAX_BYTES = 512L * 1024L
+    private const val MAX_BYTES = 1024L * 1024L
 
     private val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
     private val fileFmt = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+
+    private val installed = AtomicBoolean(false)
+    private var lastCrash: File? = null
+
+    /** Crash report from the previous run, if any (set during install). */
+    fun lastCrashReport(): File? = lastCrash
 
     fun logsDir(context: Context): File =
         File(context.getExternalFilesDir(null), "logs").apply { mkdirs() }
 
     private fun ts(): String = dateFmt.format(Date())
     private fun fts(): String = fileFmt.format(Date())
+
+    fun suggestFileName(): String = "netmagnet-diag-${fts()}.txt"
 
     private fun deviceLine(): String =
         "version=${BuildConfig.VERSION_NAME} " +
@@ -58,6 +75,7 @@ object LogCollector {
     @Synchronized
     fun append(context: Context, line: String) {
         try {
+            Log.d(TAG, line)
             val dir = logsDir(context)
             val f = File(dir, LOG_FILE)
             if (f.exists() && f.length() > MAX_BYTES) {
@@ -72,14 +90,33 @@ object LogCollector {
     }
 
     fun install(app: Application) {
+        if (!installed.compareAndSet(false, true)) return
         try {
             append(app, "===== APP START ${deviceLine()} =====")
             handlePreviousCrash(app)
             installCrashHandler(app)
             startLogcatCapture(app)
+            append(app, "LogCollector installed OK")
         } catch (e: Exception) {
             Log.e(TAG, "LogCollector.install failed", e)
         }
+    }
+
+    /** One-line status for the Settings diagnostics card. */
+    fun statusText(context: Context): String {
+        return try {
+            val f = File(logsDir(context), LOG_FILE)
+            val kb = if (f.exists()) f.length() / 1024 else 0
+            "log: $kb KB • ${f.absolutePath}"
+        } catch (_: Exception) {
+            "log: (indisponível)"
+        }
+    }
+
+    /** Writes a marker line so the user can PROVE saving works. Returns status. */
+    fun writeTestEntry(context: Context): String {
+        append(context, "LOG SELF-TEST OK — esta linha prova que a gravação em arquivo funciona")
+        return statusText(context)
     }
 
     private fun installCrashHandler(app: Application) {
@@ -98,7 +135,7 @@ object LogCollector {
                 }
                 File(dir, "crash-${fts()}.txt").writeText(report)
                 File(dir, CRASH_FLAG).writeText("crashed at ${ts()}")
-                append(app, "FATAL EXCEPTION on ${thread.name}: ${throwable}")
+                append(app, "FATAL EXCEPTION on ${thread.name}: $throwable")
             } catch (_: Exception) {
             }
             prev?.uncaughtException(thread, throwable)
@@ -124,10 +161,16 @@ object LogCollector {
         try {
             val dir = logsDir(app)
             val flag = File(dir, CRASH_FLAG)
-            if (!flag.exists()) return
+            if (!flag.exists()) {
+                // Still remember the newest crash report for the dialog.
+                lastCrash = dir.listFiles { f -> f.name.startsWith("crash-") }
+                    ?.maxByOrNull { it.name }
+                return
+            }
             flag.delete()
             val crash = dir.listFiles { f -> f.name.startsWith("crash-") }
                 ?.maxByOrNull { it.name }
+            lastCrash = crash
             if (crash != null && copyToDownloads(app, crash, crash.name)) {
                 Toast.makeText(
                     app,
@@ -187,7 +230,7 @@ object LogCollector {
     fun exportLog(context: Context): File? {
         return try {
             val dir = logsDir(context)
-            val out = File(dir, "netmagnet-diag-${fts()}.txt")
+            val out = File(dir, suggestFileName())
             out.bufferedWriter().use { w ->
                 w.appendLine("NetMagnet diagnostic log ${ts()}")
                 w.appendLine(deviceLine())
@@ -213,6 +256,20 @@ object LogCollector {
             out
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** Writes the full diagnostic report to a SAF (Storage Access Framework) Uri. */
+    fun writeExportTo(context: Context, uri: Uri): Boolean {
+        return try {
+            val tmp = exportLog(context) ?: return false
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                tmp.inputStream().copyTo(out)
+            } ?: return false
+            copyToDownloads(context, tmp, tmp.name) // extra best-effort copy
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

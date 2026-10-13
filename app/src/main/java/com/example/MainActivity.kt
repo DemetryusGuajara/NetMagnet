@@ -72,6 +72,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             var themeMode by remember { mutableStateOf(AppThemeMode.SYSTEM) }
 
+            // Dev builds: if the previous run crashed, offer export right away.
+            val pendingCrash = remember {
+                if (BuildConfig.FILE_LOGGING) {
+                    com.example.diag.LogCollector.install(application as NetMagnetApp)
+                    com.example.diag.LogCollector.lastCrashReport()
+                } else null
+            }
+            var showCrashDialog by remember { mutableStateOf(pendingCrash != null) }
+
             NetMagnetTheme(themeMode = themeMode) {
                 GeneratorScreen(
                     onThemeChange = { themeMode = it },
@@ -88,6 +97,39 @@ class MainActivity : ComponentActivity() {
                         startActivity(intent)
                     }
                 )
+                if (showCrashDialog && pendingCrash != null) {
+                    AlertDialog(
+                        onDismissRequest = { showCrashDialog = false },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.BugReport,
+                                contentDescription = null
+                            )
+                        },
+                        title = { Text(stringResource(R.string.diag_crash_title)) },
+                        text = {
+                            Text(
+                                stringResource(
+                                    R.string.diag_crash_text,
+                                    pendingCrash.name
+                                )
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showCrashDialog = false
+                                com.example.diag.LogCollector.exportAndShare(
+                                    this@MainActivity
+                                )
+                            }) { Text(stringResource(R.string.diag_export_now)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showCrashDialog = false }) {
+                                Text(stringResource(R.string.diag_later))
+                            }
+                        }
+                    )
+                }
             }
         }
     }

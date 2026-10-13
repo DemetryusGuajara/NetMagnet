@@ -110,4 +110,15 @@
     <!-- Diagnostics (dev build variant only) -->
     <string name="diag_export_log">Exportar registro de diagnóstico</string>
     <string name="diag_log_hint">Versión de diagnóstico: registra todo en un archivo y guarda los fallos automáticamente. Envía el .txt al desarrollador.</string>
+    <string name="diag_dev_active">DEV • registro activo</string>
+    <string name="diag_test_log">Probar registro</string>
+    <string name="diag_export_save">Exportar / guardar…</string>
+    <string name="diag_share">Compartir</string>
+    <string name="diag_saved">Registro guardado</string>
+    <string name="diag_save_failed">No se pudo guardar el registro</string>
+    <string name="diag_path_copied">Ruta copiada</string>
+    <string name="diag_crash_title">Fallo detectado en la última ejecución</string>
+    <string name="diag_crash_text">Informe: %1$s. Expórtalo y envíalo al desarrollador.</string>
+    <string name="diag_export_now">Exportar ahora</string>
+    <string name="diag_later">Después</string>
 </resources>
