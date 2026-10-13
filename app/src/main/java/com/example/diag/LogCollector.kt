@@ -75,7 +75,9 @@ object LogCollector {
     @Synchronized
     fun append(context: Context, line: String) {
         try {
-            Log.d(TAG, line)
+            // NOTE: never mirror to logcat here — the capture thread reads
+            // logcat back, so any Log.* call would create an exponential
+            // echo loop that floods the file and buries the real signal.
             val dir = logsDir(context)
             val f = File(dir, LOG_FILE)
             if (f.exists() && f.length() > MAX_BYTES) {
@@ -96,6 +98,7 @@ object LogCollector {
             handlePreviousCrash(app)
             installCrashHandler(app)
             startLogcatCapture(app)
+            startAnrWatchdog(app)
             append(app, "LogCollector installed OK")
         } catch (e: Exception) {
             Log.e(TAG, "LogCollector.install failed", e)
@@ -150,11 +153,74 @@ object LogCollector {
                     .redirectErrorStream(true)
                     .start()
                 p.inputStream.bufferedReader().forEachLine { line ->
-                    append(app, line)
+                    // Defense in depth: never re-capture our own lines,
+                    // otherwise they echo exponentially and drown the log.
+                    if (!line.contains(TAG)) append(app, line)
                 }
             } catch (_: Exception) {
             }
         }, "NetMagnetLogcat").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * ANR watchdog: pings the main thread every 3s; if it stays blocked for
+     * 8s+, dumps every thread's stack to anr-<ts>.txt. Catches the "app
+     * fechou sem exception" case that the crash handler cannot see.
+     */
+    private fun startAnrWatchdog(app: Application) {
+        Thread({
+            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+            while (true) {
+                try {
+                    Thread.sleep(3000)
+                } catch (_: Exception) {
+                    return@Thread
+                }
+                val responded = java.util.concurrent.CountDownLatch(1)
+                try {
+                    mainHandler.post { responded.countDown() }
+                } catch (_: Exception) {
+                    return@Thread
+                }
+                val ok = try {
+                    responded.await(8, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (_: Exception) {
+                    false
+                }
+                if (!ok) {
+                    try {
+                        writeAnrReport(app)
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        Thread.sleep(30000) // cooldown: one report per stall
+                    } catch (_: Exception) {
+                        return@Thread
+                    }
+                }
+            }
+        }, "NetMagnetAnrWatch").apply { isDaemon = true; start() }
+    }
+
+    private fun writeAnrReport(app: Application) {
+        val dir = logsDir(app)
+        val report = buildString {
+            appendLine("===== ANR (main thread bloqueada 8s+) ${ts()} =====")
+            appendLine(deviceLine())
+            appendLine("----- todas as threads -----")
+            try {
+                Thread.getAllStackTraces().forEach { (t, stack) ->
+                    appendLine("Thread ${t.name} (state=${t.state}):")
+                    stack.forEach { appendLine("    at $it") }
+                }
+            } catch (e: Exception) {
+                appendLine("(stacks indisponíveis: $e)")
+            }
+            appendLine("----- last app log lines -----")
+            appendLine(tail(File(dir, LOG_FILE)))
+        }
+        File(dir, "anr-${fts()}.txt").writeText(report)
+        append(app, "ANR detectada: main thread bloqueada 8s+ (relatório salvo)")
     }
 
     private fun handlePreviousCrash(app: Application) {
@@ -162,14 +228,16 @@ object LogCollector {
             val dir = logsDir(app)
             val flag = File(dir, CRASH_FLAG)
             if (!flag.exists()) {
-                // Still remember the newest crash report for the dialog.
-                lastCrash = dir.listFiles { f -> f.name.startsWith("crash-") }
-                    ?.maxByOrNull { it.name }
+                // Still remember the newest crash/ANR report for the dialog.
+                lastCrash = dir.listFiles { f ->
+                    f.name.startsWith("crash-") || f.name.startsWith("anr-")
+                }?.maxByOrNull { it.name }
                 return
             }
             flag.delete()
-            val crash = dir.listFiles { f -> f.name.startsWith("crash-") }
-                ?.maxByOrNull { it.name }
+            val crash = dir.listFiles { f ->
+                f.name.startsWith("crash-") || f.name.startsWith("anr-")
+            }?.maxByOrNull { it.name }
             lastCrash = crash
             if (crash != null && copyToDownloads(app, crash, crash.name)) {
                 Toast.makeText(
@@ -244,8 +312,10 @@ object LogCollector {
                 }
                 w.appendLine("--- logcat -d (visible to this app) ---")
                 w.appendLine(dumpLogcat())
-                w.appendLine("--- saved crash reports ---")
-                dir.listFiles { f -> f.name.startsWith("crash-") }
+                w.appendLine("--- saved crash/ANR reports ---")
+                dir.listFiles { f ->
+                    f.name.startsWith("crash-") || f.name.startsWith("anr-")
+                }
                     ?.sortedByDescending { it.name }
                     ?.take(3)
                     ?.forEach {
