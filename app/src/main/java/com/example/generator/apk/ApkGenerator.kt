@@ -10,6 +10,8 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.android.apksig.ApkSigner
+import com.example.data.model.CustomCssEntity
+import com.example.data.model.UserscriptEntity
 import com.example.data.model.WebAppEntity
 import com.example.wrapper.WrapperActivity
 import java.io.ByteArrayInputStream
@@ -90,6 +92,8 @@ object ApkGenerator {
         app: WebAppEntity,
         iconBitmap: Bitmap,
         apkName: String? = null,
+        userscripts: List<UserscriptEntity> = emptyList(),
+        cssList: List<CustomCssEntity> = emptyList(),
         onProgress: (String) -> Unit
     ): Result<File> {
         return try {
@@ -162,7 +166,8 @@ object ApkGenerator {
 
                 writer.addEntry(
                     CONFIG_ASSET,
-                    generateConfigJson(app, packageName).toByteArray(Charsets.UTF_8)
+                    generateConfigJson(app, packageName, userscripts, cssList)
+                        .toByteArray(Charsets.UTF_8)
                 )
                 writer.finish()
             }
@@ -255,8 +260,21 @@ object ApkGenerator {
         return out.toByteArray()
     }
 
-    private fun generateConfigJson(app: WebAppEntity, packageName: String): String {
-        fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
+    private fun generateConfigJson(
+        app: WebAppEntity,
+        packageName: String,
+        userscripts: List<UserscriptEntity>,
+        cssList: List<CustomCssEntity>
+    ): String {
+        fun esc(s: String) = jsonEscape(s)
+        val scriptsJson = userscripts.joinToString(",") {
+            "{\"name\": \"${esc(it.name)}\", \"code\": \"${esc(it.code)}\", " +
+                "\"enabled\": ${it.isEnabled}}"
+        }
+        val cssJson = cssList.joinToString(",") {
+            "{\"name\": \"${esc(it.name)}\", \"code\": \"${esc(it.cssCode)}\", " +
+                "\"enabled\": ${it.isEnabled}}"
+        }
         return """{
   "id": "${esc(app.id)}",
   "name": "${esc(app.name)}",
@@ -269,8 +287,28 @@ object ApkGenerator {
   "cookieFooterBlockEnabled": ${app.cookieFooterBlockEnabled},
   "backgroundPlaybackEnabled": ${app.backgroundPlaybackEnabled},
   "jsEnabled": ${app.jsEnabled},
-  "themeMode": "${esc(app.themeMode)}"
+  "themeMode": "${esc(app.themeMode)}",
+  "userscripts": [$scriptsJson],
+  "customCss": [$cssJson]
 }""".trimIndent()
+    }
+
+    /** Full JSON string escaping (quotes, backslashes AND control chars). */
+    private fun jsonEscape(s: String): String {
+        val sb = StringBuilder(s.length + 16)
+        for (c in s) {
+            when (c) {
+                '\\' -> sb.append("\\\\")
+                '"' -> sb.append("\\\"")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                '\b' -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
+                else -> if (c < ' ') sb.append("\\u%04x".format(c.code)) else sb.append(c)
+            }
+        }
+        return sb.toString()
     }
 
     private fun sanitizeFileName(name: String): String {

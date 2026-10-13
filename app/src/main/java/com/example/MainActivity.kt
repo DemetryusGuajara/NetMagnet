@@ -53,6 +53,7 @@ import com.example.ui.theme.NetMagnetTheme
 import com.example.wrapper.WrapperActivity
 import com.example.wrapper.components.SettingsDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -555,8 +556,11 @@ fun GeneratorScreen(
                             )
                             scope.launch {
                                 buildProgressMessage = "Exportando APK..."
+                                val scripts = dao.getUserscriptsForWebApp(app.id).first()
+                                val css = dao.getCustomCssForWebApp(app.id).first()
                                 val result = withContext(Dispatchers.IO) {
-                                    ApkGenerator.buildApk(context, app, bmp, app.name) { step ->
+                                    ApkGenerator.buildApk(context, app, bmp, app.name,
+                                        scripts, css) { step ->
                                         buildProgressMessage = step
                                     }
                                 }

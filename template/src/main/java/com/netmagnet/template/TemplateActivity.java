@@ -4,17 +4,27 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Environment;
+import android.provider.MediaStore;
+import android.os.Bundle;
+import android.util.Base64;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.animation.TranslateAnimation;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
@@ -26,53 +36,106 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.net.http.SslError;
+import android.webkit.JsResult;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.util.List;
 
 /**
- * Minimal standalone WebView wrapper.
+ * Standalone WebView wrapper with the hub's sidebar functions ported in:
+ * left drawer (favorites + accounts), right drawer (quick settings, reader
+ * mode, userscripts, custom CSS, external browser), manager dialogs, reader
+ * overlay, edge gestures and the hub's injection pipeline.
  *
- * All behaviour is driven by assets/netmagnet_config.json which the generator
- * app writes while packaging the APK. This class is intentionally free of any
- * third-party dependency so the template APK stays tiny.
+ * All behaviour is driven by assets/netmagnet_config.json (first-run seed)
+ * and then owned by the local DataStore. Framework views only, no deps.
  */
-public class TemplateActivity extends Activity {
+public class TemplateActivity extends Activity
+        implements DrawerPanels.Actions, ManageDialogs.SettingsHost {
 
     private WebView webView;
     private FrameLayout root;
+    private FrameLayout leftBox;
+    private FrameLayout rightBox;
+    private View scrim;
+    private int drawerState = 0; // 0 none, 1 left, 2 right
+    private int drawerWidthPx;
+
+    private DataStore store;
+    private boolean fullscreen = false;
+
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQUEST = 1001;
+    private static final int IMPORT_JSON_REQUEST = 1002;
+    private ManageDialogs.UriHandler pendingJsonHandler;
+
+    private android.app.AlertDialog readerDialog;
 
     private String startUrl = "https://www.google.com";
     private String appName = "NetMagnet";
-    private boolean desktopMode = false;
-    private boolean adblockEnabled = true;
-    private boolean cookieFooterBlockEnabled = true;
-    private boolean backgroundPlaybackEnabled = false;
-    private boolean jsEnabled = true;
-    private String themeMode = "SYSTEM";
+    private String currentUrl = "";
+    private String currentTitle = "";
+
+    private static final String DESKTOP_UA =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        JSONObject config = loadConfig();
+        store = new DataStore(this);
+        store.seedFlags(
+                config.optBoolean("desktopMode", false),
+                config.optBoolean("adblockEnabled", true),
+                config.optBoolean("cookieFooterBlockEnabled", true),
+                config.optBoolean("backgroundPlaybackEnabled", false),
+                config.optBoolean("jsEnabled", true),
+                config.optString("themeMode", "SYSTEM"));
+        store.seedIfNeeded(config);
+
+        applyTheme(store.getTheme("SYSTEM"));
         super.onCreate(savedInstanceState);
-        loadConfig();
 
-        if ("DARK".equals(themeMode)) {
-            setTheme(android.R.style.Theme_Material_NoActionBar);
-        } else if ("LIGHT".equals(themeMode)) {
-            setTheme(android.R.style.Theme_Material_Light_NoActionBar);
-        }
+        drawerWidthPx = UiKit.dp(this, 310);
 
-        root = new FrameLayout(this);
+        root = new FrameLayout(this) {
+            private float downX;
+            private boolean watching;
+
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    downX = ev.getX();
+                    watching = true;
+                } else if (watching && action == MotionEvent.ACTION_MOVE) {
+                    float dx = ev.getX() - downX;
+                    int w = getWidth();
+                    if (dx > 20 && downX < 200) {
+                        openLeftDrawer();
+                        watching = false;
+                    } else if (dx < -20 && downX > w - 200) {
+                        openRightDrawer();
+                        watching = false;
+                    }
+                } else if (action == MotionEvent.ACTION_UP
+                        || action == MotionEvent.ACTION_CANCEL) {
+                    watching = false;
+                }
+                return false;
+            }
+        };
         root.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
-        if (backgroundPlaybackEnabled) {
+        if (store.getFlag("backgroundPlaybackEnabled", false)) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         }
@@ -82,6 +145,30 @@ public class TemplateActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(webView);
 
+        scrim = new View(this);
+        scrim.setBackgroundColor(0x66000000);
+        scrim.setVisibility(View.GONE);
+        scrim.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                closeDrawers();
+            }
+        });
+        root.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        leftBox = new FrameLayout(this);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.START);
+        leftBox.setVisibility(View.GONE);
+        root.addView(leftBox, lp);
+
+        rightBox = new FrameLayout(this);
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
+                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.END);
+        rightBox.setVisibility(View.GONE);
+        root.addView(rightBox, rp);
+
         configureWebView();
 
         if (savedInstanceState != null) {
@@ -89,35 +176,304 @@ public class TemplateActivity extends Activity {
         } else {
             webView.loadUrl(startUrl);
         }
+        applyFullscreen(false);
     }
 
-    private void loadConfig() {
-        try (InputStream in = getAssets().open("netmagnet_config.json")) {
+    private void applyTheme(String mode) {
+        boolean dark = "DARK".equals(mode)
+                || ("SYSTEM".equals(mode) && UiKit.isDark(this));
+        setTheme(dark ? android.R.style.Theme_Material_NoActionBar
+                : android.R.style.Theme_Material_Light_NoActionBar);
+    }
+
+    // ===== drawers =====
+
+    private void openLeftDrawer() {
+        leftBox.removeAllViews();
+        leftBox.addView(DrawerPanels.buildLeft(this, store, this),
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+        showDrawer(1);
+    }
+
+    private void openRightDrawer() {
+        rightBox.removeAllViews();
+        rightBox.addView(DrawerPanels.buildRight(this, store,
+                store.getTheme("SYSTEM"), fullscreen, this),
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+        showDrawer(2);
+    }
+
+    private void showDrawer(int which) {
+        drawerState = which;
+        scrim.setVisibility(View.VISIBLE);
+        scrim.bringToFront();
+        FrameLayout box = which == 1 ? leftBox : rightBox;
+        box.bringToFront();
+        box.setVisibility(View.VISIBLE);
+        TranslateAnimation anim = new TranslateAnimation(
+                which == 1 ? -drawerWidthPx : drawerWidthPx, 0, 0, 0);
+        anim.setDuration(80);
+        box.startAnimation(anim);
+    }
+
+    private void closeDrawers() {
+        if (drawerState == 0) return;
+        final FrameLayout box = drawerState == 1 ? leftBox : rightBox;
+        final int which = drawerState;
+        TranslateAnimation anim = new TranslateAnimation(
+                0, which == 1 ? -drawerWidthPx : drawerWidthPx, 0, 0);
+        anim.setDuration(60);
+        box.startAnimation(anim);
+        box.setVisibility(View.GONE);
+        scrim.setVisibility(View.GONE);
+        drawerState = 0;
+    }
+
+    private void refreshDrawers() {
+        if (drawerState == 1) {
+            leftBox.removeAllViews();
+            leftBox.addView(DrawerPanels.buildLeft(this, store, this));
+        } else if (drawerState == 2) {
+            rightBox.removeAllViews();
+            rightBox.addView(DrawerPanels.buildRight(this, store,
+                    store.getTheme("SYSTEM"), fullscreen, this));
+        }
+    }
+
+    // ===== DrawerPanels.Actions =====
+
+    @Override
+    public void onSelectBookmark(Models.Bookmark bm) {
+        if (bm != null && bm.url != null && !bm.url.isEmpty()) {
+            webView.loadUrl(bm.url);
+        }
+        closeDrawers();
+    }
+
+    @Override
+    public void onOpenAccounts() {
+        ManageDialogs.showAccounts(this, store, new Runnable() {
+            @Override
+            public void run() {
+                refreshDrawers();
+            }
+        });
+    }
+
+    @Override
+    public void onAddCurrentPage() {
+        Models.Account acc = store.getActiveAccount();
+        if (acc == null) return;
+        String url = currentUrl.isEmpty() ? startUrl : currentUrl;
+        Models.Bookmark bm = new Models.Bookmark();
+        bm.id = Models.newId();
+        bm.accountId = acc.id;
+        bm.title = currentTitle.isEmpty() ? url : currentTitle;
+        bm.url = url;
+        bm.iconName = "Bookmark";
+        bm.colorHex = acc.colorHex;
+        bm.orderIndex = store.getBookmarks(acc.id).size();
+        store.saveBookmark(bm);
+        Toast.makeText(this, "Favorito adicionado!", Toast.LENGTH_SHORT).show();
+        refreshDrawers();
+    }
+
+    @Override
+    public void onManageFavorites() {
+        ManageDialogs.showFavorites(this, store, store.getActiveAccount(),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        refreshDrawers();
+                    }
+                });
+    }
+
+    @Override
+    public void onReaderMode() {
+        closeDrawers();
+        webView.evaluateJavascript(WebBits.READER_EXTRACTOR_JS, null);
+    }
+
+    @Override
+    public void onCycleTheme() {
+        String cur = store.getTheme("SYSTEM");
+        String next = "SYSTEM".equals(cur) ? "LIGHT" : ("LIGHT".equals(cur) ? "DARK" : "SYSTEM");
+        store.setTheme(next);
+        recreate();
+    }
+
+    @Override
+    public void onToggle(String key) {
+        if ("fullscreen".equals(key)) {
+            fullscreen = !fullscreen;
+            applyFullscreen(fullscreen);
+            refreshDrawers();
+            return;
+        }
+        boolean cur = store.getFlag(key, defaultFor(key));
+        store.setFlag(key, !cur);
+        if ("desktopMode".equals(key)) {
+            applyUserAgent();
+            webView.reload();
+        } else if ("jsEnabled".equals(key)) {
+            webView.getSettings().setJavaScriptEnabled(!cur);
+        }
+        refreshDrawers();
+    }
+
+    private boolean defaultFor(String key) {
+        if ("adblockEnabled".equals(key)) return true;
+        if ("cookieFooterBlockEnabled".equals(key)) return true;
+        if ("jsEnabled".equals(key)) return true;
+        return false;
+    }
+
+    @Override
+    public void onOpenExternal() {
+        String url = currentUrl.isEmpty() ? startUrl : currentUrl;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void onOpenScripts() {
+        ManageDialogs.showScripts(this, store, new Runnable() {
+            @Override
+            public void run() {
+                refreshDrawers();
+            }
+        });
+    }
+
+    @Override
+    public void onOpenCss() {
+        ManageDialogs.showCss(this, store, new Runnable() {
+            @Override
+            public void run() {
+                refreshDrawers();
+            }
+        });
+    }
+
+    @Override
+    public void onOpenSettings() {
+        ManageDialogs.showSettings(this, store, this, new Runnable() {
+            @Override
+            public void run() {
+                refreshDrawers();
+            }
+        });
+    }
+
+    // ===== ManageDialogs.SettingsHost =====
+
+    @Override
+    public void clearWebData() {
+        if (webView != null) {
+            webView.clearCache(true);
+            webView.clearHistory();
+        }
+        try {
+            CookieManager cm = CookieManager.getInstance();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                cm.removeAllCookies(null);
+            } else {
+                cm.removeAllCookie();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void pickJsonFile(ManageDialogs.UriHandler handler) {
+        pendingJsonHandler = handler;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        try {
+            startActivityForResult(intent, IMPORT_JSON_REQUEST);
+        } catch (ActivityNotFoundException e) {
+            pendingJsonHandler = null;
+        }
+    }
+
+    // ===== config =====
+
+    private JSONObject loadConfig() {
+        JSONObject config = new JSONObject();
+        try {
+            InputStream in = getAssets().open("netmagnet_config.json");
             byte[] buf = new byte[8192];
             int n;
             StringBuilder sb = new StringBuilder();
             while ((n = in.read(buf)) > 0) {
                 sb.append(new String(buf, 0, n, "UTF-8"));
             }
-            JSONObject json = new JSONObject(sb.toString());
-            startUrl = json.optString("url", startUrl);
-            appName = json.optString("name", appName);
-            desktopMode = json.optBoolean("desktopMode", desktopMode);
-            adblockEnabled = json.optBoolean("adblockEnabled", adblockEnabled);
-            cookieFooterBlockEnabled = json.optBoolean("cookieFooterBlockEnabled", cookieFooterBlockEnabled);
-            backgroundPlaybackEnabled = json.optBoolean("backgroundPlaybackEnabled", backgroundPlaybackEnabled);
-            jsEnabled = json.optBoolean("jsEnabled", jsEnabled);
-            themeMode = json.optString("themeMode", themeMode);
+            in.close();
+            config = new JSONObject(sb.toString());
+            startUrl = config.optString("url", startUrl);
+            appName = config.optString("name", appName);
         } catch (Exception ignored) {
             // Fall back to defaults.
         }
         setTitle(appName);
+        return config;
+    }
+
+    // ===== webview =====
+
+    private void applyUserAgent() {
+        if (store.getFlag("desktopMode", false)) {
+            webView.getSettings().setUserAgentString(DESKTOP_UA);
+        } else {
+            webView.getSettings().setUserAgentString(null);
+        }
+    }
+
+    private void applyFullscreen(boolean on) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) {
+                    if (on) {
+                        c.hide(WindowInsets.Type.statusBars()
+                                | WindowInsets.Type.navigationBars());
+                        c.setSystemBarsBehavior(
+                                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    } else {
+                        c.show(WindowInsets.Type.statusBars()
+                                | WindowInsets.Type.navigationBars());
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        } else {
+            try {
+                View decor = getWindow().getDecorView();
+                if (on) {
+                    decor.setSystemUiVisibility(
+                            View.SYSTEM_UI_FLAG_FULLSCREEN
+                                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                } else {
+                    decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                }
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void configureWebView() {
         WebSettings s = webView.getSettings();
-        s.setJavaScriptEnabled(jsEnabled);
+        s.setJavaScriptEnabled(store.getFlag("jsEnabled", true));
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setLoadWithOverviewMode(true);
@@ -127,12 +483,18 @@ public class TemplateActivity extends Activity {
         s.setDisplayZoomControls(false);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
-        s.setMediaPlaybackRequiresUserGesture(!backgroundPlaybackEnabled);
+        s.setMediaPlaybackRequiresUserGesture(
+                !store.getFlag("backgroundPlaybackEnabled", false));
+        applyUserAgent();
 
-        if (desktopMode) {
-            s.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
-            s.setUseWideViewPort(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                if (isDarkTheme()) {
+                    s.setForceDark(WebSettings.FORCE_DARK_ON);
+                }
+            } catch (Exception ignored) {
+                // Ignore if device ROM lacks dark algorithm.
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -145,25 +507,66 @@ public class TemplateActivity extends Activity {
             WebView.setWebContentsDebuggingEnabled(false);
         }
 
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void saveBlob(String base64Data, String fileName) {
+                try {
+                    String clean = base64Data.contains(",")
+                            ? base64Data.substring(base64Data.indexOf(",") + 1) : base64Data;
+                    final byte[] bytes = Base64.decode(clean, Base64.DEFAULT);
+                    saveBlobToDownloads(fileName, bytes);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(TemplateActivity.this,
+                                    "Download concluído: " + fileName,
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (Exception ignored) {
+                }
+            }
+        }, "NetMagnetBlobBridge");
+
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void onContentExtracted(final String title, final String content) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        openReader(title, content);
+                    }
+                });
+            }
+        }, "NetMagnetReaderBridge");
+
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return handleUrl(request.getUrl().toString());
+                String url = request.getUrl().toString();
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    return false;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception ignored) {
+                }
+                return true;
             }
 
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrl(url);
-            }
-
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (adblockEnabled) {
-                    String host = request.getUrl().getHost();
-                    if (host != null && AdHosts.isBlocked(host)) {
-                        return new WebResourceResponse("text/plain", "utf-8",
-                                new java.io.ByteArrayInputStream(new byte[0]));
-                    }
+            public WebResourceResponse shouldInterceptRequest(WebView view,
+                                                              WebResourceRequest request) {
+                String url = request.getUrl().toString();
+                if (store.getFlag("adblockEnabled", true)
+                        && WebBits.isAdOrTracker(url)) {
+                    return new WebResourceResponse("text/plain", "UTF-8",
+                            WebBits.emptyResponseStream());
+                }
+                if (store.getFlag("cookieFooterBlockEnabled", true)
+                        && WebBits.isCookieConsentRequest(url)) {
+                    return new WebResourceResponse("text/plain", "UTF-8",
+                            WebBits.emptyResponseStream());
                 }
                 return super.shouldInterceptRequest(view, request);
             }
@@ -171,11 +574,32 @@ public class TemplateActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                if (cookieFooterBlockEnabled) {
-                    view.evaluateJavascript(CookieFooterScript.JS, null);
+                currentUrl = url != null ? url : currentUrl;
+                try {
+                    currentTitle = view.getTitle() != null ? view.getTitle() : currentTitle;
+                } catch (Exception ignored) {
                 }
-                if ("DARK".equals(themeMode)) {
-                    view.evaluateJavascript(DarkModeScript.JS, null);
+                // 1. Cookie banner cleaner (mirror hub order).
+                if (store.getFlag("cookieFooterBlockEnabled", true)) {
+                    view.evaluateJavascript(WebBits.COOKIE_BANNER_REMOVER_JS, null);
+                }
+                // 2. Blob bridge.
+                view.evaluateJavascript(WebBits.BLOB_DOWNLOAD_BRIDGE_JS, null);
+                // 3. Forced dark CSS if dark theme.
+                if (isDarkTheme()) {
+                    view.evaluateJavascript(WebBits.forceDarkCss(), null);
+                }
+                // 4. Userscripts (enabled only).
+                for (Models.Userscript script : store.getScripts()) {
+                    if (script.enabled && script.code != null) {
+                        view.evaluateJavascript(script.code, null);
+                    }
+                }
+                // 5. Custom CSS (enabled only).
+                for (Models.CssRule css : store.getCss()) {
+                    if (css.enabled && css.code != null) {
+                        view.evaluateJavascript(WebBits.cssInjectJs(css.code), null);
+                    }
                 }
             }
 
@@ -187,8 +611,17 @@ public class TemplateActivity extends Activity {
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
-            public void onPermissionRequest(final PermissionRequest request) {
-                request.grant(request.getResources());
+            public void onProgressChanged(WebView view, int newProgress) {
+                try {
+                    currentUrl = view.getUrl() != null ? view.getUrl() : currentUrl;
+                    currentTitle = view.getTitle() != null ? view.getTitle() : currentTitle;
+                } catch (Exception ignored) {
+                }
+            }
+
+            @Override
+            public void onReceivedTitle(WebView view, String title) {
+                if (title != null) currentTitle = title;
             }
 
             @Override
@@ -198,13 +631,45 @@ public class TemplateActivity extends Activity {
                     filePathCallback.onReceiveValue(null);
                 }
                 filePathCallback = callback;
+                boolean allowMultiple = params != null
+                        && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                String mime = "*/*";
                 try {
-                    startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
+                    if (params != null && params.getAcceptTypes() != null
+                            && params.getAcceptTypes().length > 0
+                            && params.getAcceptTypes()[0] != null
+                            && !params.getAcceptTypes()[0].isEmpty()) {
+                        mime = params.getAcceptTypes()[0];
+                    }
+                } catch (Exception ignored) {
+                }
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(mime);
+                if (allowMultiple) {
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
+                try {
+                    startActivityForResult(
+                            Intent.createChooser(intent, "Selecionar Arquivo"),
+                            FILE_CHOOSER_REQUEST);
                     return true;
                 } catch (ActivityNotFoundException e) {
                     filePathCallback = null;
                     return false;
                 }
+            }
+
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message,
+                                     JsResult result) {
+                if (store.getFlag("cookieFooterBlockEnabled", true) && message != null
+                        && (message.toLowerCase().contains("cookie")
+                        || message.toLowerCase().contains("consent"))) {
+                    result.confirm();
+                    return true;
+                }
+                return super.onJsAlert(view, url, message, result);
             }
         });
 
@@ -214,7 +679,8 @@ public class TemplateActivity extends Activity {
                                         String mimeType, long contentLength) {
                 try {
                     String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                    DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                    DownloadManager.Request request =
+                            new DownloadManager.Request(Uri.parse(url));
                     request.setMimeType(mimeType);
                     request.addRequestHeader("User-Agent", userAgent);
                     request.setDescription("Baixando arquivo...");
@@ -222,8 +688,10 @@ public class TemplateActivity extends Activity {
                     request.allowScanningByMediaScanner();
                     request.setNotificationVisibility(
                             DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                    request.setDestinationInExternalPublicDir(
+                            Environment.DIRECTORY_DOWNLOADS, fileName);
+                    DownloadManager dm = (DownloadManager) getSystemService(
+                            Context.DOWNLOAD_SERVICE);
                     if (dm != null) {
                         dm.enqueue(request);
                         Toast.makeText(getApplicationContext(), "Baixando " + fileName,
@@ -237,27 +705,80 @@ public class TemplateActivity extends Activity {
         });
     }
 
-    private boolean handleUrl(String url) {
-        if (url == null) {
-            return false;
-        }
-        if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
-            return false; // load inside the WebView
-        }
+    private boolean isDarkTheme() {
+        String mode = store != null ? store.getTheme("SYSTEM") : "SYSTEM";
+        if ("DARK".equals(mode)) return true;
+        if ("LIGHT".equals(mode)) return false;
+        return UiKit.isDark(this);
+    }
+
+    private void saveBlobToDownloads(String fileName, byte[] bytes) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS);
+                Uri uri = getContentResolver().insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return;
+                java.io.OutputStream out = getContentResolver().openOutputStream(uri);
+                if (out == null) return;
+                out.write(bytes);
+                out.close();
+            } else {
+                java.io.File dir = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS);
+                java.io.File f = new java.io.File(dir, fileName);
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
+                fos.write(bytes);
+                fos.close();
+            }
         } catch (Exception ignored) {
         }
-        return true;
+    }
+
+    private void openReader(String title, String content) {
+        if (readerDialog != null && readerDialog.isShowing()) {
+            readerDialog.dismiss();
+        }
+        readerDialog = ManageDialogs.showReader(this,
+                title != null ? title : "", content != null ? content : "");
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (filePathCallback != null) {
-                filePathCallback.onReceiveValue(
-                        WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    ClipData clip = data.getClipData();
+                    if (clip != null && clip.getItemCount() > 0) {
+                        Uri[] results = new Uri[clip.getItemCount()];
+                        for (int i = 0; i < clip.getItemCount(); i++) {
+                            results[i] = clip.getItemAt(i).getUri();
+                        }
+                        filePathCallback.onReceiveValue(results);
+                    } else if (data.getData() != null) {
+                        filePathCallback.onReceiveValue(
+                                new Uri[]{data.getData()});
+                    } else {
+                        filePathCallback.onReceiveValue(null);
+                    }
+                } else {
+                    filePathCallback.onReceiveValue(null);
+                }
                 filePathCallback = null;
+            }
+            return;
+        }
+        if (requestCode == IMPORT_JSON_REQUEST) {
+            if (pendingJsonHandler != null) {
+                if (resultCode == Activity.RESULT_OK && data != null
+                        && data.getData() != null) {
+                    pendingJsonHandler.onUri(data.getData());
+                }
+                pendingJsonHandler = null;
             }
             return;
         }
@@ -266,9 +787,23 @@ public class TemplateActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && webView != null && webView.canGoBack()) {
-            webView.goBack();
-            return true;
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            // 1. Close reader overlay (mirror hub order).
+            if (readerDialog != null && readerDialog.isShowing()) {
+                readerDialog.dismiss();
+                readerDialog = null;
+                return true;
+            }
+            // 2. Close drawers.
+            if (drawerState != 0) {
+                closeDrawers();
+                return true;
+            }
+            // 3. WebView back.
+            if (webView != null && webView.canGoBack()) {
+                webView.goBack();
+                return true;
+            }
         }
         return super.onKeyDown(keyCode, event);
     }
@@ -295,76 +830,23 @@ public class TemplateActivity extends Activity {
         if (webView != null) {
             webView.onResume();
         }
-        CookieManager.getInstance().flush();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+        }
+        applyFullscreen(fullscreen);
     }
 
     @Override
     protected void onDestroy() {
         if (webView != null) {
-            root.removeView(webView);
+            try {
+                root.removeView(webView);
+            } catch (Exception ignored) {
+            }
             webView.destroy();
             webView = null;
         }
         super.onDestroy();
-    }
-
-    /** Tiny host-based ad blocker (no external lists needed). */
-    static final class AdHosts {
-        private static final String[] BLOCKED = new String[]{
-                "doubleclick.net",
-                "googlesyndication.com",
-                "googleadservices.com",
-                "adservice.google.com",
-                "adsystem.com",
-                "adnxs.com",
-                "criteo.com",
-                "outbrain.com",
-                "taboola.com",
-                "scorecardresearch.com",
-                "moatads.com",
-                "amazon-adsystem.com",
-                "facebook.com/tr",
-                "analytics.google.com"
-        };
-
-        static boolean isBlocked(String host) {
-            if (host == null) {
-                return false;
-            }
-            String h = host.toLowerCase();
-            for (String b : BLOCKED) {
-                if (h.equals(b) || h.endsWith("." + b)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-    }
-
-    static final class CookieFooterScript {
-        private CookieFooterScript() {
-        }
-
-        static final String JS =
-                "(function(){" +
-                        "var css='[class*=\"cookie\" i],[id*=\"cookie\" i]," +
-                        "[class*=\"consent\" i],[id*=\"consent\" i]," +
-                        "[class*=\"gdpr\" i],[id*=\"gdpr\" i]," +
-                        "[class*=\"newsletter\" i][class*=\"popup\" i]{display:none !important;}" +
-                        "var s=document.createElement('style');s.type='text/css';" +
-                        "s.appendChild(document.createTextNode(css));" +
-                        "document.head&&document.head.appendChild(s);" +
-                        "})();";
-    }
-
-    static final class DarkModeScript {
-        private DarkModeScript() {
-        }
-
-        static final String JS =
-                "(function(){var css='html{filter:invert(1) hue-rotate(180deg);background:#111 !important;}" +
-                        "img,video,picture,canvas,svg{filter:invert(1) hue-rotate(180deg);}' +" +
-                        " ';var s=document.createElement(\"style\");s.appendChild(document.createTextNode(css));" +
-                        "document.documentElement.appendChild(s);})();";
     }
 }
