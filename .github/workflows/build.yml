@@ -78,20 +78,21 @@ jobs:
         cp template/build/outputs/apk/debug/template-debug.apk app/src/main/assets/template.apk
         ls -la app/src/main/assets
 
-    - name: Build Release + Log APKs (signed with the upload key)
+    - name: Build Release + Log APKs and Release AAB (signed with the upload key)
       env:
         KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
         STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-      run: ./gradlew assembleRelease assembleLog --no-configuration-cache --stacktrace || gradle assembleRelease assembleLog --no-configuration-cache --stacktrace
+      run: ./gradlew assembleRelease assembleLog bundleRelease --no-configuration-cache --stacktrace || gradle assembleRelease assembleLog bundleRelease --no-configuration-cache --stacktrace
 
-    - name: Upload APK Artifacts
+    - name: Upload APK + AAB Artifacts
       uses: actions/upload-artifact@v4
       with:
-        name: NetMagnet-apks
+        name: NetMagnet-apks-aab
         path: |
           app/build/outputs/apk/release/*.apk
           app/build/outputs/apk/log/*.apk
+          app/build/outputs/bundle/release/*.aab
         retention-days: 14
 
     - name: Compute short commit SHA
@@ -103,13 +104,15 @@ jobs:
       run: echo "ver=$(grep -oP 'versionName = \"\K[^\"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
 
     # Official build + diagnostic twin (same app + upload-key signature,
-    # the -log one also records crashes/logcat to a file).
+    # the -log one also records crashes/logcat to a file) + the AAB
+    # required by Google Play.
     - name: Prepare release APK files
       run: |
         set -e
         cp app/build/outputs/apk/release/app-release.apk "NetMagnet-v${{ steps.ver.outputs.ver }}.apk"
         cp app/build/outputs/apk/log/app-log.apk "NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk"
-        ls -la NetMagnet-*.apk
+        cp app/build/outputs/bundle/release/app-release.aab "NetMagnet-v${{ steps.ver.outputs.ver }}.aab"
+        ls -la NetMagnet-*.apk NetMagnet-*.aab
 
     # Toda push no main/master gera um release para download imediato.
     - name: Create Release (every push to main)
@@ -127,6 +130,8 @@ jobs:
           - **APK oficial:** [NetMagnet-v${{ steps.ver.outputs.ver }}.apk](https://github.com/${{ github.repository }}/releases/download/build-${{ steps.vars.outputs.short }}/NetMagnet-v${{ steps.ver.outputs.ver }}.apk)
           - **APK de diagnóstico (-log):** [NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk](https://github.com/${{ github.repository }}/releases/download/build-${{ steps.vars.outputs.short }}/NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk)
             Mesma versão, mas registra tudo em arquivo e salva crashes automaticamente (sem root: Downloads/NetMagnet ou via Settings > Sobre > Exportar log).
+          - **AAB p/ Play Store:** [NetMagnet-v${{ steps.ver.outputs.ver }}.aab](https://github.com/${{ github.repository }}/releases/download/build-${{ steps.vars.outputs.short }}/NetMagnet-v${{ steps.ver.outputs.ver }}.aab)
+            Formato exigido pelo Google Play (App Bundle, assinado com a chave de upload).
 
           ### 🔧 Alterações
           Veja o [histórico de commits](https://github.com/${{ github.repository }}/compare/${{ github.event.before }}...${{ github.sha }})
@@ -135,6 +140,7 @@ jobs:
         files: |
           NetMagnet-v${{ steps.ver.outputs.ver }}.apk
           NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk
+          NetMagnet-v${{ steps.ver.outputs.ver }}.aab
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -151,6 +157,8 @@ jobs:
           - **APK oficial:** [NetMagnet-v${{ steps.ver.outputs.ver }}.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-v${{ steps.ver.outputs.ver }}.apk)
           - **APK de diagnóstico (-log):** [NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk)
             Mesma versão, mas registra tudo em arquivo e salva crashes automaticamente (sem root: Downloads/NetMagnet ou via Settings > Sobre > Exportar log).
+          - **AAB p/ Play Store:** [NetMagnet-v${{ steps.ver.outputs.ver }}.aab](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/NetMagnet-v${{ steps.ver.outputs.ver }}.aab)
+            Formato exigido pelo Google Play (App Bundle, assinado com a chave de upload).
 
           ### 🔧 Changes
           See [commit history](https://github.com/${{ github.repository }}/compare/${{ github.event.before }}...${{ github.sha }})
@@ -159,6 +167,7 @@ jobs:
         files: |
           NetMagnet-v${{ steps.ver.outputs.ver }}.apk
           NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk
+          NetMagnet-v${{ steps.ver.outputs.ver }}.aab
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -175,10 +184,13 @@ jobs:
           - **APK oficial:** [NetMagnet-v${{ steps.ver.outputs.ver }}.apk](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-v${{ steps.ver.outputs.ver }}.apk)
           - **APK de diagnóstico (-log):** [NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk)
             Mesma versão, mas registra tudo em arquivo e salva crashes automaticamente (sem root: Downloads/NetMagnet ou via Settings > Sobre > Exportar log).
+          - **AAB p/ Play Store:** [NetMagnet-v${{ steps.ver.outputs.ver }}.aab](https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/NetMagnet-v${{ steps.ver.outputs.ver }}.aab)
+            Formato exigido pelo Google Play (App Bundle, assinado com a chave de upload).
         draft: false
         prerelease: false
         files: |
           NetMagnet-v${{ steps.ver.outputs.ver }}.apk
           NetMagnet-v${{ steps.ver.outputs.ver }}-log.apk
+          NetMagnet-v${{ steps.ver.outputs.ver }}.aab
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
