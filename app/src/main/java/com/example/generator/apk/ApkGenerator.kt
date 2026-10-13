@@ -51,6 +51,7 @@ object ApkGenerator {
     private const val CONFIG_ASSET = "assets/netmagnet_config.json"
 
     private const val TEMPLATE_PACKAGE = "com.netmagnet.template"
+    private const val TEMPLATE_ACTIVITY = "com.netmagnet.template.TemplateActivity"
     private const val TEMPLATE_LABEL = "NetMagnet"
 
     private val ICON_ENTRY = Regex("^res/(mipmap|drawable)[^/]*/ic_launcher\\.png$")
@@ -132,7 +133,16 @@ object ApkGenerator {
                         val raw = zip.getInputStream(entry).use { it.readBytes() }
                         when {
                             name == "AndroidManifest.xml" ->
-                                writer.addEntry(name, AxmlPatcher.patchStrings(raw, replacements))
+                                // The activity class name is protected: dex still
+                                // contains com.netmagnet.template.TemplateActivity.
+                                writer.addEntry(
+                                    name,
+                                    AxmlPatcher.patchStrings(
+                                        raw,
+                                        replacements,
+                                        keepExact = setOf(TEMPLATE_ACTIVITY)
+                                    )
+                                )
 
                             name == "resources.arsc" ->
                                 writer.addEntry(name, ArscPatcher.patchPackageName(raw, packageName), align = true)

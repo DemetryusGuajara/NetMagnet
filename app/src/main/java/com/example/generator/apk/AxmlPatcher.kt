@@ -26,7 +26,11 @@ object AxmlPatcher {
     private const val FILE_HEADER_SIZE = 8
     private const val STRING_POOL_HEADER_SIZE = 0x1C
 
-    fun patchStrings(axml: ByteArray, replacements: Map<String, String>): ByteArray {
+    fun patchStrings(
+        axml: ByteArray,
+        replacements: Map<String, String>,
+        keepExact: Set<String> = emptySet()
+    ): ByteArray {
         require(axml.size >= FILE_HEADER_SIZE + STRING_POOL_HEADER_SIZE) { "AXML too small" }
         val buf = ByteBuffer.wrap(axml).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -39,7 +43,7 @@ object AxmlPatcher {
         require(poolType == RES_STRING_POOL_TYPE) { "AXML first chunk is not a string pool" }
         require(poolSize > 0 && poolOffset + poolSize <= axml.size) { "Invalid string pool size" }
 
-        val newPool = rebuildStringPool(axml, poolOffset, replacements)
+        val newPool = rebuildStringPool(axml, poolOffset, replacements, keepExact)
         val rest = axml.copyOfRange(poolOffset + poolSize, axml.size)
 
         val out = ByteArrayOutputStream(axml.size + 64)
@@ -59,7 +63,8 @@ object AxmlPatcher {
     private fun rebuildStringPool(
         axml: ByteArray,
         off: Int,
-        replacements: Map<String, String>
+        replacements: Map<String, String>,
+        keepExact: Set<String>
     ): ByteArray {
         val buf = ByteBuffer.wrap(axml).order(ByteOrder.LITTLE_ENDIAN)
         val headerSize = buf.getShort(off + 2).toInt() and 0xFFFF
@@ -82,12 +87,20 @@ object AxmlPatcher {
         var dataSize = 0
         for (s in strings) {
             // Substring (not exact-match) replacement so that derived strings
-            // such as "com.netmagnet.template.TemplateActivity" are rewritten
-            // too; otherwise the generated app crashes on launch.
+            // are rewritten too — EXCEPT explicitly protected ones.
+            //
+            // The launcher activity's android:name MUST keep pointing at the
+            // original class (com.netmagnet.template.TemplateActivity):
+            // renaming the manifest package does not rename classes inside
+            // classes.dex, and a fully-qualified activity name in a different
+            // package than the manifest resolves fine. Rewriting it makes the
+            // generated app crash on launch with ClassNotFoundException.
             var updated = s
-            for ((old, new) in replacements) {
-                if (old.isNotEmpty()) {
-                    updated = updated.replace(old, new)
+            if (s !in keepExact) {
+                for ((old, new) in replacements) {
+                    if (old.isNotEmpty()) {
+                        updated = updated.replace(old, new)
+                    }
                 }
             }
             val bytes = encodeString(updated, isUtf8)
