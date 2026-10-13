@@ -19,7 +19,7 @@ android {
     versionCode = 1
     versionName = "1.0.0"
 
-    // False for debug/release; the "log" build type overrides it to true.
+    // False for debug/release; the "dev" build type overrides it to true.
     buildConfigField("boolean", "FILE_LOGGING", "false")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -61,11 +61,13 @@ android {
     // file logging (crashes + logcat) for bug reports. Same applicationId
     // and upload-key signature, so it installs/updates interchangeably
     // with the normal release. Label/version overridden to tell them apart.
-    log {
+    // NOTE: custom build types need create("dev") — Kotlin DSL only has
+    // built-in accessors for debug/release.
+    create("dev") {
       signingConfig = signingConfigs.getByName("release")
       isMinifyEnabled = false
       buildConfigField("boolean", "FILE_LOGGING", "true")
-      versionNameSuffix = "-log"
+      versionNameSuffix = "-dev"
     }
   }
   compileOptions {

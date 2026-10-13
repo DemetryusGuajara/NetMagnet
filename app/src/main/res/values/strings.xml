@@ -107,7 +107,7 @@
     <string name="language_en">English</string>
     <string name="language_es">Español</string>
 
-    <!-- Diagnostics (log build variant only) -->
+    <!-- Diagnostics (dev build variant only) -->
     <string name="diag_export_log">Export Diagnostic Log</string>
     <string name="diag_log_hint">Diagnostic build: records everything to a file and auto-saves crashes. Send the .txt to the developer.</string>
 </resources>

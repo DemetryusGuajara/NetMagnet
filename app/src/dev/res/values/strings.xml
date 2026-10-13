@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "dev" build variant only: same app, but visibly marked as the
+         diagnostic build that records logs to a file. -->
+    <string name="app_name">NetMagnet (Dev)</string>
+</resources>

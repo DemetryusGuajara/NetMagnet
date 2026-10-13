@@ -12,7 +12,7 @@ class NetMagnetApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // File logging is compiled in ONLY for the "log" build variant.
+        // File logging is compiled in ONLY for the "dev" build variant.
         if (BuildConfig.FILE_LOGGING) {
             LogCollector.install(this)
         }

@@ -17,7 +17,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * File-based diagnostics, active ONLY in the "log" build variant
+ * File-based diagnostics, active ONLY in the "dev" build variant
  * (BuildConfig.FILE_LOGGING == true). The normal release build never
  * touches this code, so there is zero overhead / privacy impact there.
  *
@@ -37,7 +37,7 @@ import java.util.Locale
 object LogCollector {
 
     private const val TAG = "NetMagnetLog"
-    private const val LOG_FILE = "netmagnet-log.txt"
+    private const val LOG_FILE = "netmagnet-dev-log.txt"
     private const val CRASH_FLAG = "previous-run-crashed.flag"
     private const val MAX_BYTES = 512L * 1024L
 
