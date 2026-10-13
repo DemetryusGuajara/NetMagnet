@@ -63,21 +63,6 @@ fun SettingsDialog(
     var selectedTab by remember { mutableStateOf(0) } // 0: Privacy, 1: Backup, 2: Language, 3: About
     val scrollState = rememberScrollState()
 
-    // Dev builds: Storage Access Framework picker (save the log anywhere).
-    val safExporter = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val ok = com.example.diag.LogCollector.writeExportTo(context, uri)
-            Toast.makeText(
-                context,
-                if (ok) context.getString(R.string.diag_saved)
-                else context.getString(R.string.diag_save_failed),
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -499,6 +484,22 @@ private fun AboutTabContent() {
     val context = LocalContext.current
     val repoUrl = "https://github.com/DemetryusGuajara/NetMagnet"
     val profileUrl = "https://github.com/DemetryusGuajara"
+
+    // Dev builds: Storage Access Framework picker (save the log anywhere).
+    // Declared here (not in SettingsDialog) because this is where it is used.
+    val safExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ok = com.example.diag.LogCollector.writeExportTo(context, uri)
+            Toast.makeText(
+                context,
+                if (ok) context.getString(R.string.diag_saved)
+                else context.getString(R.string.diag_save_failed),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
