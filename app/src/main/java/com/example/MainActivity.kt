@@ -50,7 +50,7 @@ import com.example.ui.dialogs.IconPickerDialog
 import com.example.ui.icons.IconCatalog
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.NetMagnetTheme
-import com.example.wrapper.WrapperActivity
+
 import com.example.wrapper.components.SettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -84,19 +84,7 @@ class MainActivity : ComponentActivity() {
 
             NetMagnetTheme(themeMode = themeMode) {
                 GeneratorScreen(
-                    onThemeChange = { themeMode = it },
-                    onLaunchWebApp = { app ->
-                        val intent = Intent(this, WrapperActivity::class.java).apply {
-                            action = Intent.ACTION_VIEW
-                            data = Uri.parse("netmagnet://webapp/${app.id}")
-                            putExtra(WrapperActivity.EXTRA_APP_ID, app.id)
-                            putExtra(WrapperActivity.EXTRA_INITIAL_URL, app.url)
-                            putExtra(WrapperActivity.EXTRA_INITIAL_NAME, app.name)
-                            // Crucial for split-screen and separate task card in Android Recents!
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                        }
-                        startActivity(intent)
-                    }
+                    onThemeChange = { themeMode = it }
                 )
                 if (showCrashDialog && pendingCrash != null) {
                     AlertDialog(
@@ -139,8 +127,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GeneratorScreen(
-    onThemeChange: (AppThemeMode) -> Unit,
-    onLaunchWebApp: (WebAppEntity) -> Unit
+    onThemeChange: (AppThemeMode) -> Unit
 ) {
     val context = LocalContext.current
     val dao = (context.applicationContext as NetMagnetApp).database.webAppDao()
@@ -573,7 +560,6 @@ fun GeneratorScreen(
             items(savedApps) { app ->
                 SavedAppItemCard(
                     app = app,
-                    onOpen = { onLaunchWebApp(app) },
                     onDownload = {
                         val f = app.apkPath?.let { File(it) }
                         if (f != null && f.exists()) {
@@ -727,7 +713,6 @@ fun GeneratorScreen(
 @Composable
 fun SavedAppItemCard(
     app: WebAppEntity,
-    onOpen: () -> Unit,
     onDownload: () -> Unit,
     onReinstall: () -> Unit,
     onGear: () -> Unit,
@@ -735,8 +720,7 @@ fun SavedAppItemCard(
 ) {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
+            .fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
