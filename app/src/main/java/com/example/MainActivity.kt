@@ -636,6 +636,7 @@ fun GeneratorScreen(
                             ).show()
                         }
                     },
+                )
             }
 
             item {
