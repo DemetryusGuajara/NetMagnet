@@ -60,7 +60,6 @@ fun SettingsDialog(
     onLanguageSelected: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableStateOf(0) } // 0: Privacy, 1: Backup, 2: Language, 3: About
     val scrollState = rememberScrollState()
 
     Dialog(
@@ -102,63 +101,18 @@ fun SettingsDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Navigation Tabs
-                PrimaryTabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.primary
-                ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("Privacidade") }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Backup") }
-                    )
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        text = { Text("Idioma") }
-                    )
-                    Tab(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        text = { Text("Sobre") }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
+                // Single, tab-less screen: language selector on top, about below.
+                // Privacy / Backup belong to the wrapper, not to the generator.
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    when (selectedTab) {
-                        0 -> PrivacyTabContent(
-                            webApp = webApp,
-                            onUpdateWebApp = onUpdateWebApp,
-                            onClearData = onClearData
-                        )
-                        1 -> BackupTabContent(
-                            webApp = webApp,
-                            accounts = accounts,
-                            bookmarks = bookmarks,
-                            scripts = scripts,
-                            cssList = cssList,
-                            onImportScripts = onImportScripts,
-                            onImportCss = onImportCss,
-                            onImportSiteConfig = onImportSiteConfig
-                        )
-                        2 -> LanguageTabContent(
-                            onLanguageSelected = onLanguageSelected
-                        )
-                        3 -> AboutTabContent()
-                    }
+                    LanguageTabContent(
+                        onLanguageSelected = onLanguageSelected
+                    )
+                    AboutTabContent()
                 }
             }
         }

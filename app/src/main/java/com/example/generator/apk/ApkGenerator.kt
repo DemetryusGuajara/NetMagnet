@@ -311,6 +311,31 @@ object ApkGenerator {
         return sb.toString()
     }
 
+    /**
+     * Locates the APK previously generated for [app] inside the app's
+     * external files dir (generated_apks/<label>.apk). Returns null when it
+     * has never been built (or was deleted with the trash button).
+     */
+    fun findGeneratedApk(context: Context, app: WebAppEntity): File? {
+        val dir = File(context.getExternalFilesDir(null), "generated_apks")
+        val expected = File(dir, "${sanitizeFileName(app.name)}.apk")
+        if (expected.exists() && expected.length() > 0L) return expected
+        return dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".apk") }
+            ?.maxByOrNull { it.lastModified() }
+    }
+
+    /** Writes [apkFile] bytes into a Storage Access Framework document. */
+    fun exportApkTo(context: Context, apkFile: File, uri: Uri): Boolean {
+        return try {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                apkFile.inputStream().use { it.copyTo(out) }
+            } ?: false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun sanitizeFileName(name: String): String {
         val cleaned = name
             .replace(Regex("[^a-zA-Z0-9 _-]"), "")

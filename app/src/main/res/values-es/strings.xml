@@ -18,17 +18,17 @@
     <string name="choose_icon_label">Icono de la App</string>
     <string name="pick_from_gallery">Galería / Archivos</string>
     <string name="pick_from_pack">Catálogo de Iconos</string>
-    <string name="fetch_favicon">Obtener Icono Web</string>
+    <string name="fetch_favicon">Usar Icono Original</string>
     <string name="crop_icon_title">Recortar Icono (1:1)</string>
     <string name="crop_icon_instruction">Pellizca para zoom y arrastra dentro del cuadrado visible central</string>
     <string name="crop_confirm">Aplicar Recorte</string>
     <string name="crop_cancel">Cancelar</string>
     <string name="generate_app_button">Crear WebApp</string>
-    <string name="export_apk_button">Exportar APK Independiente</string>
+    <string name="export_apk_button">Crear App</string>
     <string name="add_to_homescreen">Añadir a Pantalla de Inicio</string>
     <string name="open_in_recent">Abrir en Ventana Separada</string>
     <string name="recent_apps_hint">¡Cada WebApp tiene su propia tarjeta en Recientes para pantalla dividida perfecta!</string>
-    <string name="my_apps_title">Mis WebApps Guardadas</string>
+    <string name="my_apps_title">Mis Apps</string>
     <string name="no_apps_yet">Aún no hay WebApps creadas. ¡Ingresa una URL arriba!</string>
     <string name="delete_app_confirm">¿Eliminar WebApp \"%1$s\"?</string>
     
@@ -50,6 +50,7 @@
     <string name="favorite_name">Nombre</string>
     <string name="favorite_url">URL</string>
     <string name="select_icon">Seleccionar Icono</string>
+    <string name="select_color_and_icon">Seleccionar color e icono</string>
     <string name="select_color">Seleccionar Color Pastel</string>
     <string name="delete">Eliminar</string>
     <string name="save">Guardar</string>
@@ -121,4 +122,5 @@
     <string name="diag_crash_text">Informe: %1$s. Expórtalo y envíalo al desarrollador.</string>
     <string name="diag_export_now">Exportar ahora</string>
     <string name="diag_later">Después</string>
+    <string name="new_app_title">Nueva App</string>
 </resources>

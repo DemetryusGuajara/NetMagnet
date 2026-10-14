@@ -18,17 +18,17 @@
     <string name="choose_icon_label">Ícone do App</string>
     <string name="pick_from_gallery">Galeria / Pastas</string>
     <string name="pick_from_pack">Catálogo de Ícones</string>
-    <string name="fetch_favicon">Buscar Ícone da Web</string>
+    <string name="fetch_favicon">Usar Ícone Original</string>
     <string name="crop_icon_title">Recortar Ícone (1:1)</string>
     <string name="crop_icon_instruction">Faça pinça para zoom e arraste a imagem dentro do quadrado central visível</string>
     <string name="crop_confirm">Aplicar Corte</string>
     <string name="crop_cancel">Cancelar</string>
     <string name="generate_app_button">Criar WebApp</string>
-    <string name="export_apk_button">Exportar APK Independente</string>
+    <string name="export_apk_button">Criar App</string>
     <string name="add_to_homescreen">Adicionar à Tela Inicial</string>
     <string name="open_in_recent">Abrir em Janela Separada</string>
     <string name="recent_apps_hint">Cada WebApp ganha seu próprio card nos Recentes do Android para tela dividida perfeita!</string>
-    <string name="my_apps_title">Meus WebApps Salvos</string>
+    <string name="my_apps_title">Meus Apps</string>
     <string name="no_apps_yet">Nenhum WebApp criado ainda. Digite uma URL acima para começar!</string>
     <string name="delete_app_confirm">Excluir WebApp \"%1$s\"?</string>
     
@@ -50,6 +50,7 @@
     <string name="favorite_name">Nome</string>
     <string name="favorite_url">URL</string>
     <string name="select_icon">Selecionar Ícone</string>
+    <string name="select_color_and_icon">Selecionar cor e ícone</string>
     <string name="select_color">Selecionar Cor Pastel</string>
     <string name="delete">Excluir</string>
     <string name="save">Salvar</string>
@@ -121,4 +122,5 @@
     <string name="diag_crash_text">Relatório: %1$s. Exporte e envie ao desenvolvedor.</string>
     <string name="diag_export_now">Exportar agora</string>
     <string name="diag_later">Depois</string>
+    <string name="new_app_title">Novo App</string>
 </resources>

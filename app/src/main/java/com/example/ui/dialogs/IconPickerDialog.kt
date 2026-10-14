@@ -59,15 +59,10 @@ fun IconPickerDialog(
                 ) {
                     Column {
                         Text(
-                            text = stringResource(R.string.select_icon),
+                            text = stringResource(R.string.select_color_and_icon),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.select_color),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -94,11 +89,6 @@ fun IconPickerDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Pastel Colors Row
-                Text(
-                    text = stringResource(R.string.select_color),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -135,12 +125,7 @@ fun IconPickerDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Icon Grid
-                Text(
-                    text = "${IconCatalog.icons.size} Ícones Minimalistas",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Icon Grid (60 minimalist icons)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 LazyVerticalGrid(

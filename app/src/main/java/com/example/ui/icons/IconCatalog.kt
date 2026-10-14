@@ -19,7 +19,6 @@ data class CatalogIcon(
 object IconCatalog {
     val icons: List<CatalogIcon> = listOf(
         CatalogIcon("Public", Icons.Filled.Public),
-        CatalogIcon("Language", Icons.Filled.Language),
         CatalogIcon("Home", Icons.Filled.Home),
         CatalogIcon("Star", Icons.Filled.Star),
         CatalogIcon("Bookmark", Icons.Filled.Bookmark),
@@ -78,9 +77,7 @@ object IconCatalog {
         CatalogIcon("Pets", Icons.Filled.Pets),
         CatalogIcon("Person", Icons.Filled.Person),
         CatalogIcon("Group", Icons.Filled.Group),
-        CatalogIcon("ThumbUp", Icons.Filled.ThumbUp),
-        CatalogIcon("Download", Icons.Filled.Download),
-        CatalogIcon("Lightbulb", Icons.Filled.Lightbulb)
+        CatalogIcon("Download", Icons.Filled.Download)
     )
 
     fun getVector(name: String): ImageVector {
