@@ -590,7 +590,11 @@ fun GeneratorScreen(
                     onReinstall = {
                         val f = app.apkPath?.let { File(it) }
                         if (f != null && f.exists()) {
-                            ApkGenerator.installApk(context, f)
+                            // Use Activity context for startActivity to ensure proper flags
+                            val activity = context as? Activity
+                            activity?.let { act ->
+                                ApkGenerator.installApk(act, f)
+                            } ?: ApkGenerator.installApk(context, f)
                         } else {
                             Toast.makeText(
                                 context,
@@ -624,32 +628,28 @@ fun GeneratorScreen(
                     onTrash = {
                         scope.launch {
                             val path = app.apkPath
+                            // Always delete the internal APK file if it exists
                             if (path != null) {
-                                // Delete ONLY the internal file. Never uninstalls.
                                 withContext(Dispatchers.IO) {
                                     try {
                                         File(path).delete()
                                     } catch (_: Exception) {
                                     }
                                 }
-                                dao.updateWebApp(app.copy(apkPath = null))
-                                Toast.makeText(
-                                    context,
-                                    "Arquivo .apk excluído. O app instalado foi mantido.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } else {
-                                // No file left: remove the list entry and its data.
-                                dao.deleteWebApp(app)
-                                dao.deleteAccountsForWebApp(app.id)
-                                dao.deleteBookmarksForWebApp(app.id)
-                                dao.deleteScriptsForWebApp(app.id)
-                                dao.deleteCssForWebApp(app.id)
-                                Toast.makeText(context, "App removido da lista.", Toast.LENGTH_SHORT).show()
                             }
+                            // ALWAYS remove from list (and all associated data), regardless of file existence
+                            dao.deleteWebApp(app)
+                            dao.deleteAccountsForWebApp(app.id)
+                            dao.deleteBookmarksForWebApp(app.id)
+                            dao.deleteScriptsForWebApp(app.id)
+                            dao.deleteCssForWebApp(app.id)
+                            Toast.makeText(
+                                context,
+                                "App removido da lista. O app instalado no sistema foi mantido.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
-                    }
-                )
+                    },
             }
 
             item {
