@@ -205,7 +205,7 @@ private fun AboutTabContent() {
         ) {
             // App Logo (official app icon)
             Image(
-                painter = painterResource(id = R.mipmap.ic_launcher_round),
+                painter = painterResource(id = R.drawable.netmagnet_icon),
                 contentDescription = "NetMagnet",
                 modifier = Modifier
                     .size(68.dp)
