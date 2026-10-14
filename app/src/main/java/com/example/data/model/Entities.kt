@@ -19,7 +19,8 @@ data class WebAppEntity(
     val cookieFooterBlockEnabled: Boolean = true,
     val backgroundPlaybackEnabled: Boolean = false,
     val jsEnabled: Boolean = true,
-    val themeMode: String = "SYSTEM" // SYSTEM, LIGHT, DARK
+    val themeMode: String = "SYSTEM", // SYSTEM, LIGHT, DARK
+    val apkPath: String? = null // absolute path of the generated APK in internal storage
 )
 
 @Entity(tableName = "accounts")

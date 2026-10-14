@@ -103,6 +103,15 @@ interface WebAppDao {
     @Delete
     suspend fun deleteCustomCss(css: CustomCssEntity)
 
+    @Query("DELETE FROM bookmarks WHERE webAppId = :webAppId")
+    suspend fun deleteBookmarksForWebApp(webAppId: String)
+
+    @Query("DELETE FROM userscripts WHERE webAppId = :webAppId")
+    suspend fun deleteScriptsForWebApp(webAppId: String)
+
+    @Query("DELETE FROM custom_css WHERE webAppId = :webAppId")
+    suspend fun deleteCssForWebApp(webAppId: String)
+
     // App Settings
     @Query("SELECT value FROM app_settings WHERE `key` = :key LIMIT 1")
     suspend fun getSetting(key: String): String?

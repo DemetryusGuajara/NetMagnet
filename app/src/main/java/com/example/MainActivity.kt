@@ -23,7 +23,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,10 +39,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -166,25 +161,52 @@ fun GeneratorScreen(
     var showCropDialogForUri by remember { mutableStateOf<Uri?>(null) }
     var showIconCatalogDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
-    var appToDelete by remember { mutableStateOf<WebAppEntity?>(null) }
-    var appToEdit by remember { mutableStateOf<WebAppEntity?>(null) }
     var buildProgressMessage by remember { mutableStateOf<String?>(null) }
 
-    // SAF: "save the .apk wherever the user wants"
-    var pendingApkExport by remember { mutableStateOf<File?>(null) }
-    val downloadApkLauncher = rememberLauncherForActivityResult(
+    // Gear reconfiguration: when set, "Criar App" updates this app (same id,
+    // so the system offers an update) instead of creating a new one.
+    var editingAppId by remember { mutableStateOf<String?>(null) }
+
+    // SAF file saver for exporting stored APKs anywhere the user wants.
+    var pendingDownloadFile by remember { mutableStateOf<File?>(null) }
+    val apkSaver = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
     ) { uri: Uri? ->
-        val apk = pendingApkExport
-        if (uri != null && apk != null) {
-            val ok = ApkGenerator.exportApkTo(context, apk, uri)
-            Toast.makeText(
-                context,
-                if (ok) "APK salvo" else "Falha ao salvar o APK",
-                Toast.LENGTH_LONG
-            ).show()
+        val src = pendingDownloadFile
+        pendingDownloadFile = null
+        if (src != null && uri != null && src.exists()) {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        src.inputStream().use { inp -> inp.copyTo(out) }
+                    }
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "APK salvo!", Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Falha ao salvar: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
-        pendingApkExport = null
+    }
+
+    // Favicon auto-parse: refetch (debounced) on every URL keystroke, so the
+    // icon always tracks the typed site. Not applied while reconfiguring.
+    var lastAutoFaviconUrl by remember { mutableStateOf("") }
+    LaunchedEffect(urlInput) {
+        if (editingAppId != null) return@LaunchedEffect
+        val candidate = urlInput.trim()
+        if (candidate.length > 8 && candidate != lastAutoFaviconUrl && '.' in candidate) {
+            lastAutoFaviconUrl = candidate
+            kotlinx.coroutines.delay(700)
+            if (urlInput.trim() != candidate) return@LaunchedEffect
+            fetchAndSetFavicon(context, candidate) { file ->
+                selectedIconFile = file
+                isCustomFileIcon = true
+            }
+        }
     }
 
     // Image picker from Gallery/Storage/SD Card (preserves wide browsing capability)
@@ -193,24 +215,6 @@ fun GeneratorScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             showCropDialogForUri = uri
-        }
-    }
-
-    // Auto-parse the site favicon as the URL is typed (and re-parses on every
-    // insertion/removal). Stops as soon as the user picks a custom icon.
-    LaunchedEffect(urlInput) {
-        val trimmed = urlInput.trim()
-        val looksComplete = trimmed.contains(".") && trimmed.length > 4 &&
-            !trimmed.endsWith(".") && trimmed.count { it == '.' } >= 1
-        if (!looksComplete) return@LaunchedEffect
-        kotlinx.coroutines.delay(600) // debounce while typing
-        fetchAndSetFavicon(context, trimmed) { file ->
-            // Only auto-apply while the user has not chosen something else.
-            if (!isCustomFileIcon) {
-                selectedIconFile = file
-                isCustomFileIcon = true
-                Toast.makeText(context, "Ícone do site carregado", Toast.LENGTH_SHORT).show()
-            }
         }
     }
 
@@ -229,9 +233,8 @@ fun GeneratorScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Official app launcher icon (replaces the generic icon)
                         Image(
-                            painter = painterResource(id = R.mipmap.ic_launcher),
+                            painter = painterResource(id = R.mipmap.ic_launcher_round),
                             contentDescription = "NetMagnet",
                             modifier = Modifier
                                 .size(36.dp)
@@ -264,6 +267,11 @@ fun GeneratorScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Generous spacing at top requested by user ("tá muito colado lá em cima")
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             // WebApp Creator Form Card
             item {
                 Card(
@@ -280,21 +288,21 @@ fun GeneratorScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.new_app_title),
+                            text = "Novo App",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
-                        // URL input
+                        // URL input (spaces are stripped: Android keyboards
+                        // auto-insert a space after dots, breaking URLs)
                         OutlinedTextField(
                             value = urlInput,
                             onValueChange = {
-                                // Hard guard: never let a space survive, even if the
-                                // keyboard injects one after a typed ".".
-                                urlInput = it.filter { c -> !c.isWhitespace() }
-                                if (nameInput.isBlank() && it.contains(".")) {
-                                    val guessed = it.replace("https://", "")
+                                val cleaned = it.replace(" ", "").replace("\t", "")
+                                urlInput = cleaned
+                                if (nameInput.isBlank() && cleaned.contains(".")) {
+                                    val guessed = cleaned.replace("https://", "")
                                         .replace("http://", "")
                                         .substringBefore("/")
                                         .substringBefore(".")
@@ -316,15 +324,7 @@ fun GeneratorScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            keyboardOptions = KeyboardOptions(
-                                // Android keyboards only offer the auto-space after
-                                // "." when autocorrect/capitalization is on: lock them.
-                                autoCorrectEnabled = false,
-                                capitalization = KeyboardCapitalization.None,
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Done
-                            )
+                            shape = RoundedCornerShape(12.dp)
                         )
 
                         // App Name input
@@ -454,7 +454,10 @@ fun GeneratorScreen(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // Export Standalone APK Button (only option now)
+                        // Create App button: generates the .apk, fires the
+                        // installer, and ALWAYS saves the app to the list below
+                        // (install or cancel). In gear mode it updates the same
+                        // app id, overwriting the previous internal file.
                         Button(
                             onClick = {
                                 if (urlInput.isBlank()) {
@@ -466,7 +469,11 @@ fun GeneratorScreen(
                                 } else urlInput
 
                                 val finalName = if (nameInput.isBlank()) "WebApp" else nameInput
-                                val newAppId = UUID.randomUUID().toString()
+                                val editingId = editingAppId
+                                val appId = editingId ?: UUID.randomUUID().toString()
+                                val prevApkPath = editingId?.let { eid ->
+                                    savedApps.firstOrNull { it.id == eid }?.apkPath
+                                }
 
                                 val iconBitmap = getOrGenerateIconBitmap(
                                     context = context,
@@ -476,46 +483,49 @@ fun GeneratorScreen(
                                     isCustom = isCustomFileIcon
                                 )
 
-                                val tempEntity = WebAppEntity(
-                                    id = newAppId,
+                                val entity = WebAppEntity(
+                                    id = appId,
                                     name = finalName,
                                     url = formattedUrl,
                                     iconVectorName = selectedVectorName,
                                     iconColorHex = selectedColorHex,
-                                    isCustomFileIcon = isCustomFileIcon
+                                    isCustomFileIcon = isCustomFileIcon,
+                                    iconPath = if (isCustomFileIcon) selectedIconFile?.absolutePath else null
                                 )
 
                                 scope.launch {
                                     buildProgressMessage = "Gerando APK assinado..."
-                                    val scripts =
-                                        dao.getUserscriptsForWebApp(tempEntity.id).first()
-                                    val css = dao.getCustomCssForWebApp(tempEntity.id).first()
+                                    val scripts = dao.getUserscriptsForWebApp(appId).first()
+                                    val css = dao.getCustomCssForWebApp(appId).first()
                                     val result = withContext(Dispatchers.IO) {
-                                        ApkGenerator.buildApk(
-                                            context, tempEntity, iconBitmap, finalName,
-                                            scripts, css
-                                        ) { step -> buildProgressMessage = step }
+                                        ApkGenerator.buildApk(context, entity, iconBitmap, finalName,
+                                            scripts, css) { step ->
+                                            buildProgressMessage = step
+                                        }
                                     }
                                     buildProgressMessage = null
 
                                     result.onSuccess { apkFile ->
-                                        // Persist the app no matter what the user answers
-                                        // to the Android installer (install OR cancel).
-                                        dao.insertWebApp(tempEntity)
-                                        Toast.makeText(
-                                            context,
-                                            "App salvo: ${apkFile.name}",
-                                            Toast.LENGTH_LONG
-                                        ).show()
+                                        if (prevApkPath != null && prevApkPath != apkFile.absolutePath) {
+                                            try {
+                                                File(prevApkPath).delete()
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                        dao.insertWebApp(entity.copy(apkPath = apkFile.absolutePath))
+                                        Toast.makeText(context, "APK gerado: ${apkFile.name}", Toast.LENGTH_LONG).show()
                                         ApkGenerator.installApk(context, apkFile)
+                                        // Reset the form for the next app.
                                         urlInput = ""
                                         nameInput = ""
+                                        selectedIconFile = null
+                                        selectedVectorName = "Public"
+                                        selectedColorHex = "#80D8FF"
+                                        isCustomFileIcon = false
+                                        editingAppId = null
+                                        lastAutoFaviconUrl = ""
                                     }.onFailure { err ->
-                                        Toast.makeText(
-                                            context,
-                                            "Erro na geração: ${err.message}",
-                                            Toast.LENGTH_LONG
-                                        ).show()
+                                        Toast.makeText(context, "Erro na geração: ${err.message}", Toast.LENGTH_LONG).show()
                                     }
                                 }
                             },
@@ -530,7 +540,7 @@ fun GeneratorScreen(
                             Text(stringResource(R.string.export_apk_button))
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        // Explanation hint about split-screen
                     }
                 }
             }
@@ -559,33 +569,87 @@ fun GeneratorScreen(
                 }
             }
 
-            // Empty state: the list only receives apps after a generated APK.
-            } else {
-                items(savedApps) { app ->
-                    SavedAppItemCard(
-                        app = app,
-                        onOpen = { onLaunchWebApp(app) },
-                        onDownloadApk = {
-                            val apk = ApkGenerator.findGeneratedApk(context, app)
-                            if (apk == null) {
-                                Toast.makeText(context, "APK ainda não gerado", Toast.LENGTH_SHORT).show()
+            // Saved Apps list (every generated APK is saved here automatically)
+            items(savedApps) { app ->
+                SavedAppItemCard(
+                    app = app,
+                    onOpen = { onLaunchWebApp(app) },
+                    onDownload = {
+                        val f = app.apkPath?.let { File(it) }
+                        if (f != null && f.exists()) {
+                            pendingDownloadFile = f
+                            apkSaver.launch(f.name)
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "Arquivo .apk não encontrado. Gere novamente.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    onReinstall = {
+                        val f = app.apkPath?.let { File(it) }
+                        if (f != null && f.exists()) {
+                            ApkGenerator.installApk(context, f)
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "Arquivo .apk não encontrado. Gere novamente.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    onGear = {
+                        // Prefill the form to reconfigure (same id on generate).
+                        urlInput = app.url
+                        nameInput = app.name
+                        val customFile = if (app.isCustomFileIcon && app.iconPath != null) {
+                            File(app.iconPath)
+                        } else null
+                        if (customFile != null && customFile.exists()) {
+                            selectedIconFile = customFile
+                            isCustomFileIcon = true
+                        } else {
+                            selectedVectorName = app.iconVectorName
+                            selectedColorHex = app.iconColorHex
+                            isCustomFileIcon = false
+                        }
+                        editingAppId = app.id
+                        Toast.makeText(
+                            context,
+                            "Editando \"${app.name}\". Ajuste e toque em Criar App.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
+                    onTrash = {
+                        scope.launch {
+                            val path = app.apkPath
+                            if (path != null) {
+                                // Delete ONLY the internal file. Never uninstalls.
+                                withContext(Dispatchers.IO) {
+                                    try {
+                                        File(path).delete()
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                                dao.updateWebApp(app.copy(apkPath = null))
+                                Toast.makeText(
+                                    context,
+                                    "Arquivo .apk excluído. O app instalado foi mantido.",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             } else {
-                                downloadApkLauncher.launch("${app.name}.apk")
-                                pendingApkExport = apk
+                                // No file left: remove the list entry and its data.
+                                dao.deleteWebApp(app)
+                                dao.deleteAccountsForWebApp(app.id)
+                                dao.deleteBookmarksForWebApp(app.id)
+                                dao.deleteScriptsForWebApp(app.id)
+                                dao.deleteCssForWebApp(app.id)
+                                Toast.makeText(context, "App removido da lista.", Toast.LENGTH_SHORT).show()
                             }
-                        },
-                        onReinstall = {
-                            val apk = ApkGenerator.findGeneratedApk(context, app)
-                            if (apk == null) {
-                                Toast.makeText(context, "APK ainda não gerado", Toast.LENGTH_SHORT).show()
-                            } else {
-                                ApkGenerator.installApk(context, apk)
-                            }
-                        },
-                        onReconfigure = { appToEdit = app },
-                        onDelete = { appToDelete = app }
-                    )
-                }
+                        }
+                    }
+                )
             }
 
             item {
@@ -658,257 +722,16 @@ fun GeneratorScreen(
             confirmButton = {}
         )
     }
-
-    // Delete confirmation: removes the internal .apk + the record only.
-    // It NEVER uninstalls anything from the system (that is the user's job).
-    appToDelete?.let { app ->
-        AlertDialog(
-            onDismissRequest = { appToDelete = null },
-            title = { Text("Excluir ${app.name}") },
-            text = {
-                Text(
-                    "Isso apaga o arquivo .apk da pasta interna do NetMagnet e remove " +
-                        "o app desta lista, liberando espaço.\n\n" +
-                        "O app NÃO será desinstalado do sistema. Se quiser removê-lo " +
-                        "do aparelho, desinstale manualmente nas configurações do Android."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            ApkGenerator.findGeneratedApk(context, app)?.delete()
-                            dao.deleteWebApp(app)
-                            dao.deleteAccountsForWebApp(app.id)
-                            appToDelete = null
-                            Toast.makeText(
-                                context,
-                                "Arquivo APK removido (app não desinstalado)",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(stringResource(R.string.delete))
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { appToDelete = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
-    }
-
-    // Reconfigure (gear): edit name/url/icon, overwrite the .apk, offer install.
-    appToEdit?.let { editing ->
-        var editUrl by remember(editing.id) { mutableStateOf(editing.url) }
-        var editName by remember(editing.id) { mutableStateOf(editing.name) }
-        var editVector by remember(editing.id) { mutableStateOf(editing.iconVectorName) }
-        var editColor by remember(editing.id) { mutableStateOf(editing.iconColorHex) }
-        var editCustomIcon by remember(editing.id) { mutableStateOf(editing.isCustomFileIcon) }
-        var editIconFile by remember(editing.id) { mutableStateOf<File?>(null) }
-        var showEditCrop by remember { mutableStateOf<Uri?>(null) }
-        var showEditCatalog by remember { mutableStateOf(false) }
-
-        val editImagePicker = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent()
-        ) { uri: Uri? -> if (uri != null) showEditCrop = uri }
-
-        AlertDialog(
-            onDismissRequest = { appToEdit = null },
-            title = { Text("Reconfigurar") },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    OutlinedTextField(
-                        value = editUrl,
-                        onValueChange = { editUrl = it.filter { c -> !c.isWhitespace() } },
-                        label = { Text(stringResource(R.string.url_input_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        keyboardOptions = KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            capitalization = KeyboardCapitalization.None,
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Done
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = editName,
-                        onValueChange = { editName = it },
-                        label = { Text(stringResource(R.string.app_name_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val pvColor = IconCatalog.hexToColor(editColor)
-                        val pvVector = IconCatalog.getVector(editVector)
-                        if (editCustomIcon && editIconFile != null && editIconFile!!.exists()) {
-                            val bmp = remember(editIconFile) {
-                                BitmapFactory.decodeFile(editIconFile!!.absolutePath)
-                            }
-                            if (bmp != null) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(pvColor.copy(alpha = 0.25f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = pvVector,
-                                    contentDescription = null,
-                                    tint = pvColor,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            OutlinedButton(
-                                onClick = { editImagePicker.launch("image/*") },
-                                shape = RoundedCornerShape(10.dp)
-                            ) { Text(stringResource(R.string.pick_from_gallery), fontSize = 12.sp) }
-                            OutlinedButton(
-                                onClick = { showEditCatalog = true },
-                                shape = RoundedCornerShape(10.dp)
-                            ) { Text(stringResource(R.string.pick_from_pack), fontSize = 12.sp) }
-                            OutlinedButton(
-                                onClick = {
-                                    if (editUrl.isNotBlank()) {
-                                        scope.launch {
-                                            fetchAndSetFavicon(context, editUrl) { file ->
-                                                editIconFile = file
-                                                editCustomIcon = true
-                                                Toast.makeText(
-                                                    context,
-                                                    "Ícone do site aplicado",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        }
-                                    }
-                                },
-                                shape = RoundedCornerShape(10.dp)
-                            ) { Text(stringResource(R.string.fetch_favicon), fontSize = 12.sp) }
-                        }
-                    }
-                    Text(
-                        text = "Ao salvar, o .apk anterior é substituído no diretório " +
-                            "interno e a instalação é oferecida (mesma assinatura = atualização).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val finalUrl = if (!editUrl.startsWith("http://") && !editUrl.startsWith("https://")) {
-                        "https://$editUrl"
-                    } else editUrl
-                    val updated = editing.copy(
-                        name = editName.ifBlank { editing.name },
-                        url = finalUrl,
-                        iconVectorName = editVector,
-                        iconColorHex = editColor,
-                        isCustomFileIcon = editCustomIcon,
-                        iconPath = editIconFile?.absolutePath ?: editing.iconPath
-                    )
-                    scope.launch {
-                        dao.updateWebApp(updated)
-                        appToEdit = null
-                        val bmp = getOrGenerateIconBitmap(
-                            context = context,
-                            iconFile = if (updated.iconPath != null) File(updated.iconPath) else null,
-                            vectorName = updated.iconVectorName,
-                            colorHex = updated.iconColorHex,
-                            isCustom = updated.isCustomFileIcon
-                        )
-                        val scripts = dao.getUserscriptsForWebApp(updated.id).first()
-                        val css = dao.getCustomCssForWebApp(updated.id).first()
-                        buildProgressMessage = "Regerando APK..."
-                        val result = withContext(Dispatchers.IO) {
-                            ApkGenerator.buildApk(
-                                context, updated, bmp, updated.name, scripts, css
-                            ) { step -> buildProgressMessage = step }
-                        }
-                        buildProgressMessage = null
-                        result.onSuccess { apk ->
-                            Toast.makeText(
-                                context,
-                                "APK atualizado: ${apk.name}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            ApkGenerator.installApk(context, apk)
-                        }.onFailure { err ->
-                            Toast.makeText(
-                                context,
-                                "Erro ao regerar: ${err.message}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                }) { Text("Salvar e Regerar") }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { appToEdit = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
-
-        showEditCrop?.let { uri ->
-            CropDialog(
-                imageUri = uri,
-                onDismiss = { showEditCrop = null },
-                onCropSuccess = { file ->
-                    editIconFile = file
-                    editCustomIcon = true
-                    showEditCrop = null
-                }
-            )
-        }
-
-        if (showEditCatalog) {
-            IconPickerDialog(
-                initialIconName = editVector,
-                initialColorHex = editColor,
-                onDismiss = { showEditCatalog = false },
-                onSelect = { icon, color ->
-                    editVector = icon
-                    editColor = color
-                    editCustomIcon = false
-                    editIconFile = null
-                    showEditCatalog = false
-                }
-            )
-        }
-    }
 }
 
 @Composable
 fun SavedAppItemCard(
     app: WebAppEntity,
     onOpen: () -> Unit,
-    onDownloadApk: () -> Unit,
+    onDownload: () -> Unit,
     onReinstall: () -> Unit,
-    onReconfigure: () -> Unit,
-    onDelete: () -> Unit
+    onGear: () -> Unit,
+    onTrash: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -980,8 +803,8 @@ fun SavedAppItemCard(
                 )
             }
 
-            // Quick Actions: download / reinstall / reconfigure / delete
-            IconButton(onClick = onDownloadApk) {
+            // Quick Actions: download, reinstall, reconfigure, delete file
+            IconButton(onClick = onDownload) {
                 Icon(
                     imageVector = Icons.Filled.Download,
                     contentDescription = "Salvar APK",
@@ -993,25 +816,25 @@ fun SavedAppItemCard(
             IconButton(onClick = onReinstall) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Instalar / Atualizar",
+                    contentDescription = "Instalar novamente",
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(20.dp)
                 )
             }
 
-            IconButton(onClick = onReconfigure) {
+            IconButton(onClick = onGear) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = "Reconfigurar",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(20.dp)
                 )
             }
 
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onTrash) {
                 Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
-                    contentDescription = "Excluir",
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "Excluir arquivo",
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(20.dp)
                 )

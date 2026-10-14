@@ -11,10 +11,6 @@
     <!-- Generator Strings -->
     <string name="generator_title">NetMagnet</string>
     <string name="generator_subtitle">Turn any website into a sovereign WebApp or standalone APK</string>
-    <string name="new_app_title">New App</string>
-    <string name="my_apps_title">My Apps</string>
-    <string name="export_apk_button">Create App</string>
-    <string name="fetch_favicon">Use Original Icon</string>
     <string name="url_input_label">Website URL</string>
     <string name="url_input_placeholder">https://example.com</string>
     <string name="app_name_label">App Name</string>
@@ -22,17 +18,17 @@
     <string name="choose_icon_label">App Icon</string>
     <string name="pick_from_gallery">Gallery / Files</string>
     <string name="pick_from_pack">Icon Catalog</string>
-    <string name="fetch_favicon">Fetch Web Icon</string>
+    <string name="fetch_favicon">Use Original Icon</string>
     <string name="crop_icon_title">Crop Icon (1:1)</string>
     <string name="crop_icon_instruction">Drag and pinch to fit within the unshaded square</string>
     <string name="crop_confirm">Apply Crop</string>
     <string name="crop_cancel">Cancel</string>
     <string name="generate_app_button">Create WebApp</string>
-    <string name="export_apk_button">Export Standalone APK</string>
+    <string name="export_apk_button">Create App</string>
     <string name="add_to_homescreen">Add to Home Screen</string>
     <string name="open_in_recent">Open in Standalone Window</string>
     <string name="recent_apps_hint">Each WebApp gets its own card in Android Recent Apps for seamless split-screen!</string>
-    <string name="my_apps_title">Saved WebApps</string>
+    <string name="my_apps_title">My Apps</string>
     <string name="no_apps_yet">No WebApps created yet. Enter a URL above to get started!</string>
     <string name="delete_app_confirm">Delete WebApp \"%1$s\"?</string>
     
@@ -54,8 +50,8 @@
     <string name="favorite_name">Name</string>
     <string name="favorite_url">URL</string>
     <string name="select_icon">Select Icon</string>
-    <string name="select_color_and_icon">Select color and icon</string>
     <string name="select_color">Select Pastel Color</string>
+    <string name="select_icon_color">Select color and icon</string>
     <string name="delete">Delete</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>

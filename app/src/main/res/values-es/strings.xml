@@ -50,8 +50,8 @@
     <string name="favorite_name">Nombre</string>
     <string name="favorite_url">URL</string>
     <string name="select_icon">Seleccionar Icono</string>
-    <string name="select_color_and_icon">Seleccionar color e icono</string>
     <string name="select_color">Seleccionar Color Pastel</string>
+    <string name="select_icon_color">Seleccionar color e icono</string>
     <string name="delete">Eliminar</string>
     <string name="save">Guardar</string>
     <string name="cancel">Cancelar</string>
@@ -122,5 +122,4 @@
     <string name="diag_crash_text">Informe: %1$s. Expórtalo y envíalo al desarrollador.</string>
     <string name="diag_export_now">Exportar ahora</string>
     <string name="diag_later">Después</string>
-    <string name="new_app_title">Nueva App</string>
 </resources>

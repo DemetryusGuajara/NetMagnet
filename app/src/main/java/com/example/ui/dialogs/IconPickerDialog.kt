@@ -59,7 +59,7 @@ fun IconPickerDialog(
                 ) {
                     Column {
                         Text(
-                            text = stringResource(R.string.select_color_and_icon),
+                            text = stringResource(R.string.select_icon_color),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -88,9 +88,7 @@ fun IconPickerDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Pastel Colors Row
-                Spacer(modifier = Modifier.height(8.dp))
-
+                // Pastel Colors Row (no label)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -125,9 +123,7 @@ fun IconPickerDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Icon Grid (60 minimalist icons)
-                Spacer(modifier = Modifier.height(8.dp))
-
+                // Icon Grid (no label)
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 48.dp),
                     modifier = Modifier.weight(1f),

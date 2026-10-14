@@ -77,7 +77,7 @@ object IconCatalog {
         CatalogIcon("Pets", Icons.Filled.Pets),
         CatalogIcon("Person", Icons.Filled.Person),
         CatalogIcon("Group", Icons.Filled.Group),
-        CatalogIcon("Download", Icons.Filled.Download)
+        CatalogIcon("Download", Icons.Filled.Download),
     )
 
     fun getVector(name: String): ImageVector {
