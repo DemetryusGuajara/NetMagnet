@@ -13,7 +13,7 @@ import com.android.apksig.ApkSigner
 import com.example.data.model.CustomCssEntity
 import com.example.data.model.UserscriptEntity
 import com.example.data.model.WebAppEntity
-
+import com.example.wrapper.WrapperActivity
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -60,19 +60,17 @@ object ApkGenerator {
 
     /**
      * Creates a native Home Screen shortcut for the WebApp with the custom icon and title.
-     * When clicked, opens the standalone APK's TemplateActivity in a dedicated document task.
+     * When clicked, opens the WebApp in a dedicated document task in Android Recents.
      */
     fun pinShortcutToHomeScreen(context: Context, app: WebAppEntity, iconBitmap: Bitmap): Boolean {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
             return false
         }
 
-        // Use the same deterministic package name as the generated APK
-        val packageName = buildPackageName(app)
-        val templateActivityClassName = "$packageName.TemplateActivity"
-        val launchIntent = Intent().apply {
+        val launchIntent = Intent(context, WrapperActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            setClassName(packageName, templateActivityClassName)
+            data = Uri.parse("netmagnet://webapp/${app.id}")
+            putExtra(WrapperActivity.EXTRA_APP_ID, app.id)
             addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         }
 

@@ -12,36 +12,43 @@ import android.widget.TextView;
 
 /**
  * Tiny programmatic-View helpers so the standalone wrapper needs no resources
- * and no dependencies. Colors follow a simple dark/light pair.
+ * and no dependencies.
+ *
+ * AESTHETIC: monochrome grayscale scale (the "indie literature" look). Colors
+ * are strictly shades of gray — no accent hues. The pastel palette is reserved
+ * ONLY for the icon/favorite selection modals (per product spec).
  */
 public final class UiKit {
 
     private UiKit() {
     }
 
-    // 12 pastel colors, same set as the hub's IconCatalog.
+    // 12 pastel colors, same set as the hub's IconCatalog (selection modals only).
     public static final String[] PASTELS = new String[]{
             "#80D8FF", "#81D4FA", "#90CAF9", "#A5D6A7",
             "#C5E1A5", "#FFF59D", "#FFCC80", "#FFAB91",
             "#F48FB1", "#CE93D8", "#B39DDB", "#B0BEC5"
     };
 
-    // A small glyph set standing in for the hub's vector icon catalog.
+    // Minimalist glyph set (monochrome, grayscale-safe) used across the chrome.
     public static final String[] GLYPHS = new String[]{
-            "★", "♥", "✈", "☕", "⚽", "✉", "♫", "✿",
-            "⚙", "✚", "☀", "☾", "♦", "♣", "♠", "❖"
+            "★", "✚", "☰", "↻", "←", "→", "↑", "↓",
+            "⚙", "◐", "☀", "☾", "✕", "＋", "✎", "🗑",
+            "⇩", "⧉", "↗", "⌕", "⚑", "◈", "☷", "⌗"
     };
+
+    // ---- grayscale palette ----
+    public static int bg(Context ctx)      { return isDark(ctx) ? 0xFF141414 : 0xFFFAFAF8; }
+    public static int surface(Context ctx)  { return isDark(ctx) ? 0xFF1C1C1C : 0xFFF0EFEC; }
+    public static int text(Context ctx)     { return isDark(ctx) ? 0xFFEDEDED : 0xFF1A1A1A; }
+    public static int text2(Context ctx)    { return isDark(ctx) ? 0xFF9A9A9A : 0xFF6B6B6B; }
+    public static int text3(Context ctx)    { return isDark(ctx) ? 0xFF6A6A6A : 0xFF9E9E9E; }
+    public static int accent(Context ctx)   { return isDark(ctx) ? 0xFFD8D8D8 : 0xFF3A3A3A; }
+    public static int onAccent(Context ctx) { return isDark(ctx) ? 0xFF141414 : 0xFFFAFAF8; }
+    public static int hairline(Context ctx) { return isDark(ctx) ? 0xFF2A2A2A : 0xFFD8D7D3; }
 
     public static int dp(Context ctx, int v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
-    }
-
-    public static int parse(String hex, int fallback) {
-        try {
-            return Color.parseColor(hex);
-        } catch (Exception e) {
-            return fallback;
-        }
     }
 
     public static boolean isDark(Context ctx) {
@@ -50,42 +57,8 @@ public final class UiKit {
         return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
     }
 
-    public static int bg(Context ctx) {
-        return isDark(ctx) ? 0xFF121212 : 0xFFFFFFFF;
-    }
-
-    public static int surface(Context ctx) {
-        return isDark(ctx) ? 0xFF1E1E1E : 0xFFF5F5F5;
-    }
-
-    public static int text(Context ctx) {
-        return isDark(ctx) ? 0xFFE0E0E0 : 0xFF212121;
-    }
-
-    public static int text2(Context ctx) {
-        return isDark(ctx) ? 0xFF9E9E9E : 0xFF757575;
-    }
-
-    public static int accent(Context ctx) {
-        return isDark(ctx) ? 0xFF80D8FF : 0xFF0277BD;
-    }
-
-    /** Colored circle with a centered glyph/letter, like the hub's icon chips. */
-    public static TextView avatar(Context ctx, String glyph, String colorHex, int sizeDp) {
-        TextView t = new TextView(ctx);
-        t.setText(glyph == null || glyph.isEmpty() ? "•" : glyph);
-        t.setGravity(Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        int c = parse(colorHex, 0xFF80D8FF);
-        t.setTextColor(c);
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(adjustAlpha(c, 0.22f));
-        t.setBackground(d);
-        int s = dp(ctx, sizeDp);
-        t.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        t.setTextSize(sizeDp > 30 ? 18 : 14);
-        return t;
+    public static int parse(String hex, int fallback) {
+        try { return Color.parseColor(hex); } catch (Exception e) { return fallback; }
     }
 
     public static int adjustAlpha(int color, float factor) {
@@ -93,15 +66,70 @@ public final class UiKit {
         return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color));
     }
 
+    // ---- rounded backgrounds ----
+
+    /** Rounded rect background (all corners). */
+    public static GradientDrawable round(int color, int radiusDp, Context ctx) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(color);
+        d.setCornerRadius(dp(ctx, radiusDp));
+        return d;
+    }
+
+    /** Rounded rect with only the outer corners rounded (for drawer edges). */
+    public static GradientDrawable roundOuter(int color, int radiusDp, Context ctx, boolean left) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(color);
+        if (left) {
+            d.setCornerRadii(new float[]{
+                    dp(ctx, radiusDp), dp(ctx, radiusDp), 0, 0,
+                    0, 0, dp(ctx, radiusDp), dp(ctx, radiusDp)
+            });
+        } else {
+            d.setCornerRadii(new float[]{
+                    0, 0, dp(ctx, radiusDp), dp(ctx, radiusDp),
+                    dp(ctx, radiusDp), dp(ctx, radiusDp), 0, 0
+            });
+        }
+        return d;
+    }
+
+    /** Rounded rect with only TOP corners rounded (for dialogs/cards). */
+    public static GradientDrawable roundTop(int color, int radiusDp, Context ctx) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(color);
+        d.setCornerRadii(new float[]{
+                dp(ctx, radiusDp), dp(ctx, radiusDp),
+                dp(ctx, radiusDp), dp(ctx, radiusDp), 0, 0, 0, 0
+        });
+        return d;
+    }
+
+    /** Circular background. */
+    public static GradientDrawable circle(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        return d;
+    }
+
+    // ---- text helpers ----
+
+    /** Serif title ("indie literature" elegance). */
     public static TextView title(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
-        t.setTextSize(20);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextSize(21);
+        t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+        t.setLetterSpacing(0.02f);
         t.setTextColor(text(ctx));
         return t;
     }
 
+    /** Sans body text. */
     public static TextView body(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
@@ -110,18 +138,92 @@ public final class UiKit {
         return t;
     }
 
+    /** Small label (uppercase, letter-spaced, serif). */
+    public static TextView label(Context ctx, String text) {
+        TextView t = new TextView(ctx);
+        t.setText(text.toUpperCase());
+        t.setTextSize(11);
+        t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+        t.setLetterSpacing(0.12f);
+        t.setTextColor(text3(ctx));
+        return t;
+    }
+
+    // ---- buttons (all rounded) ----
+
+    /** Primary filled button (grayscale). */
     public static Button primaryButton(Context ctx, String text) {
         Button b = new Button(ctx);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextColor(0xFFFFFFFF);
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.RECTANGLE);
-        d.setCornerRadius(dp(ctx, 14));
-        d.setColor(accent(ctx));
-        b.setBackground(d);
+        b.setTextSize(15);
+        b.setTextColor(onAccent(ctx));
+        b.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+        b.setBackground(round(accent(ctx), 14, ctx));
+        b.setPadding(dp(ctx, 16), dp(ctx, 6), dp(ctx, 16), dp(ctx, 6));
         return b;
     }
+
+    /** Secondary outlined button (rounded). */
+    public static Button outlineButton(Context ctx, String text) {
+        Button b = new Button(ctx);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setTextColor(text(ctx));
+        b.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+        GradientDrawable d = round(surface(ctx), 14, ctx);
+        d.setStroke(dp(ctx, 1), hairline(ctx));
+        b.setBackground(d);
+        b.setPadding(dp(ctx, 16), dp(ctx, 6), dp(ctx, 16), dp(ctx, 6));
+        return b;
+    }
+
+    /** Square icon button (rounded, transparent). */
+    public static Button iconButton(Context ctx, String glyph) {
+        Button b = new Button(ctx);
+        b.setText(glyph);
+        b.setTextSize(18);
+        b.setAllCaps(false);
+        b.setTextColor(text2(ctx));
+        b.setBackground(circle(0x00000000));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        int s = dp(ctx, 44);
+        b.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        return b;
+    }
+
+    /** Colored circle avatar with a centered glyph/letter (selection modals). */
+    public static TextView avatar(Context ctx, String glyph, String colorHex, int sizeDp) {
+        TextView t = new TextView(ctx);
+        t.setText(glyph == null || glyph.isEmpty() ? "•" : glyph);
+        t.setGravity(Gravity.CENTER);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        int c = parse(colorHex, 0xFF80D8FF);
+        t.setTextColor(c);
+        t.setBackground(circle(adjustAlpha(c, 0.22f)));
+        int s = dp(ctx, sizeDp);
+        t.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        t.setTextSize(sizeDp > 30 ? 18 : 14);
+        return t;
+    }
+
+    /** Monochrome circle avatar (list rows, current aesthetic). */
+    public static TextView monoAvatar(Context ctx, String glyph, int sizeDp) {
+        TextView t = new TextView(ctx);
+        t.setText(glyph == null || glyph.isEmpty() ? "•" : glyph);
+        t.setGravity(Gravity.CENTER);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(isDark(ctx) ? 0xFF141414 : 0xFFFAFAF8);
+        t.setBackground(circle(isDark(ctx) ? 0xFFD8D8D8 : 0xFF3A3A3A));
+        int s = dp(ctx, sizeDp);
+        t.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        t.setTextSize(sizeDp > 30 ? 16 : 13);
+        return t;
+    }
+
+    // ---- layout helpers ----
 
     public static LinearLayout row(Context ctx) {
         LinearLayout l = new LinearLayout(ctx);
@@ -138,7 +240,7 @@ public final class UiKit {
 
     public static View divider(Context ctx) {
         View v = new View(ctx);
-        v.setBackgroundColor(isDark(ctx) ? 0xFF333333 : 0xFFE0E0E0);
+        v.setBackgroundColor(hairline(ctx));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1));
         p.setMargins(0, dp(ctx, 8), 0, dp(ctx, 8));

@@ -5,15 +5,18 @@ import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
-import android.os.Bundle;
 import android.util.Base64;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -36,25 +39,30 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.net.http.SslError;
-import android.webkit.JsResult;
 import android.widget.FrameLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.util.List;
 
 /**
- * Standalone WebView wrapper with the hub's sidebar functions ported in:
- * left drawer (favorites + accounts), right drawer (quick settings, reader
- * mode, userscripts, custom CSS, external browser), manager dialogs, reader
- * overlay, edge gestures and the hub's injection pipeline.
+ * Standalone WebView wrapper — the app that actually ships inside each
+ * generated APK.
  *
- * All behaviour is driven by assets/netmagnet_config.json (first-run seed)
- * and then owned by the local DataStore. Framework views only, no deps.
+ * Features ported from the hub's wrapper:
+ *  - Edge-drag drawers: left = favorites + accounts, right = quick controls
+ *  - Full settings SCREEN (idioma / tema / backup / sobre / privacidade)
+ *  - Back / refresh / forward navigation bar + zoom slider
+ *  - Native Chromium FORCE_DARK (API 29+) for the "forçar dark" toggle
+ *  - Desktop mode: desktop UA, fills canvas, NO zoom on text fields
+ *  - True immersive fullscreen (hides status + nav bars)
+ *  - Adblock, cookie/consent blocking, background playback, JS, pinch zoom
+ *  - Userscripts + custom CSS injection, blob-download + reader bridges
+ *
+ * Framework views only, grayscale aesthetic, zero dependencies.
  */
 public class TemplateActivity extends Activity
         implements DrawerPanels.Actions, ManageDialogs.SettingsHost {
@@ -66,9 +74,12 @@ public class TemplateActivity extends Activity
     private View scrim;
     private int drawerState = 0; // 0 none, 1 left, 2 right
     private int drawerWidthPx;
+    private FrameLayout settingsOverlay;
 
     private DataStore store;
     private boolean fullscreen = false;
+    private boolean settingsOpen = false;
+    private boolean navBarVisible = true;
 
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQUEST = 1001;
@@ -83,7 +94,7 @@ public class TemplateActivity extends Activity
     private String currentTitle = "";
 
     private static final String DESKTOP_UA =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
     @Override
@@ -102,7 +113,7 @@ public class TemplateActivity extends Activity
         applyTheme(store.getTheme("SYSTEM"));
         super.onCreate(savedInstanceState);
 
-        drawerWidthPx = UiKit.dp(this, 310);
+        drawerWidthPx = UiKit.dp(this, 330);
 
         root = new FrameLayout(this) {
             private float downX;
@@ -110,6 +121,7 @@ public class TemplateActivity extends Activity
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
+                if (settingsOpen) return false;
                 int action = ev.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
                     downX = ev.getX();
@@ -117,10 +129,10 @@ public class TemplateActivity extends Activity
                 } else if (watching && action == MotionEvent.ACTION_MOVE) {
                     float dx = ev.getX() - downX;
                     int w = getWidth();
-                    if (dx > 20 && downX < 200) {
+                    if (dx > 24 && downX < 220) {
                         openLeftDrawer();
                         watching = false;
-                    } else if (dx < -20 && downX > w - 200) {
+                    } else if (dx < -24 && downX > w - 220) {
                         openRightDrawer();
                         watching = false;
                     }
@@ -140,13 +152,15 @@ public class TemplateActivity extends Activity
             setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         }
 
+        // WebView fills the screen; nav bar overlays at the bottom.
         webView = new WebView(this);
         webView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(webView);
 
+        // Scrim
         scrim = new View(this);
-        scrim.setBackgroundColor(0x66000000);
+        scrim.setBackgroundColor(0x59000000);
         scrim.setVisibility(View.GONE);
         scrim.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -157,17 +171,24 @@ public class TemplateActivity extends Activity
         root.addView(scrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // Left drawer — rounded on the RIGHT (outer) side.
         leftBox = new FrameLayout(this);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.START);
         leftBox.setVisibility(View.GONE);
+        leftBox.setBackground(UiKit.roundOuter(UiKit.bg(this), 28, this, false));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START);
         root.addView(leftBox, lp);
 
+        // Right drawer — rounded on the LEFT (outer) side.
         rightBox = new FrameLayout(this);
-        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
-                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.END);
         rightBox.setVisibility(View.GONE);
+        rightBox.setBackground(UiKit.roundOuter(UiKit.bg(this), 28, this, true));
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
+                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END);
         root.addView(rightBox, rp);
+
+        // Navigation bar overlay (back / refresh / forward + zoom slider).
+        buildNavBar();
 
         configureWebView();
 
@@ -177,6 +198,104 @@ public class TemplateActivity extends Activity
             webView.loadUrl(startUrl);
         }
         applyFullscreen(false);
+    }
+
+    private void buildNavBar() {
+        final int barH = UiKit.dp(this, 56);
+        FrameLayout bar = new FrameLayout(this);
+        bar.setBackground(UiKit.roundTop(UiKit.surface(this), 20, this));
+
+        LinearLayoutHolder holder = new LinearLayoutHolder();
+        android.widget.LinearLayout controls = holder.create(this);
+        android.widget.LinearLayout.LayoutParams ctlLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        controls.setLayoutParams(ctlLp);
+
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+
+        android.widget.Button back = UiKit.iconButton(this, "←");
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (webView != null && webView.canGoBack()) webView.goBack();
+            }
+        });
+        row.addView(back);
+
+        android.widget.Button refresh = UiKit.iconButton(this, "↻");
+        refresh.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (webView != null) webView.reload();
+            }
+        });
+        row.addView(refresh);
+
+        android.widget.Button forward = UiKit.iconButton(this, "→");
+        forward.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (webView != null && webView.canGoForward()) webView.goForward();
+            }
+        });
+        row.addView(forward);
+
+        TextView url = new TextView(this);
+        url.setTextSize(11);
+        url.setSingleLine(true);
+        url.setTextColor(UiKit.text2(this));
+        url.setGravity(Gravity.CENTER);
+        android.widget.LinearLayout.LayoutParams urlLp = new android.widget.LinearLayout.LayoutParams(
+                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        url.setLayoutParams(urlLp);
+        url.setTag(url);
+        row.addView(url);
+
+        controls.addView(row);
+
+        // Zoom slider (Chromium-style page zoom: scales layout + fonts).
+        SeekBar zoom = new SeekBar(this);
+        zoom.setMax(200);
+        zoom.setProgress(store.getZoomPercent());
+        zoom.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                int pct = sb.getProgress();
+                store.setZoomPercent(pct);
+                applyZoom(pct);
+            }
+        });
+        controls.addView(zoom);
+
+        bar.addView(controls, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM));
+
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, barH, Gravity.BOTTOM);
+        root.addView(bar, barLp);
+        navBarVisible = true;
+    }
+
+    /** Applies Chromium-style page zoom via CSS zoom (scales everything). */
+    private void applyZoom(int pct) {
+        if (webView == null) return;
+        final double factor = pct / 100.0;
+        webView.evaluateJavascript(
+                "(function(){try{"
+                        + "document.documentElement.style.zoom='" + factor + "';"
+                        + "}catch(e){}})();", null);
     }
 
     private void applyTheme(String mode) {
@@ -189,21 +308,23 @@ public class TemplateActivity extends Activity
     // ===== drawers =====
 
     private void openLeftDrawer() {
+        settingsOpen = false;
+        removeSettingsOverlay();
         leftBox.removeAllViews();
         leftBox.addView(DrawerPanels.buildLeft(this, store, this),
                 new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT));
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         showDrawer(1);
     }
 
     private void openRightDrawer() {
+        settingsOpen = false;
+        removeSettingsOverlay();
         rightBox.removeAllViews();
         rightBox.addView(DrawerPanels.buildRight(this, store,
                 store.getTheme("SYSTEM"), fullscreen, this),
                 new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT));
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         showDrawer(2);
     }
 
@@ -216,7 +337,7 @@ public class TemplateActivity extends Activity
         box.setVisibility(View.VISIBLE);
         TranslateAnimation anim = new TranslateAnimation(
                 which == 1 ? -drawerWidthPx : drawerWidthPx, 0, 0, 0);
-        anim.setDuration(80);
+        anim.setDuration(90);
         box.startAnimation(anim);
     }
 
@@ -226,7 +347,7 @@ public class TemplateActivity extends Activity
         final int which = drawerState;
         TranslateAnimation anim = new TranslateAnimation(
                 0, which == 1 ? -drawerWidthPx : drawerWidthPx, 0, 0);
-        anim.setDuration(60);
+        anim.setDuration(70);
         box.startAnimation(anim);
         box.setVisibility(View.GONE);
         scrim.setVisibility(View.GONE);
@@ -241,6 +362,47 @@ public class TemplateActivity extends Activity
             rightBox.removeAllViews();
             rightBox.addView(DrawerPanels.buildRight(this, store,
                     store.getTheme("SYSTEM"), fullscreen, this));
+        }
+    }
+
+    // ===== settings SCREEN (opened from gear) =====
+
+    private void openSettingsScreen() {
+        closeDrawers();
+        settingsOpen = true;
+        removeSettingsOverlay();
+        settingsOverlay = new FrameLayout(this);
+        settingsOverlay.setBackgroundColor(UiKit.bg(this));
+        settingsOverlay.addView(SettingsScreen.build(this, store, this, new Runnable() {
+            @Override
+            public void run() {
+                // toggles changed
+            }
+        }), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Close button (top-right).
+        android.widget.Button close = UiKit.iconButton(this, "✕");
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                UiKit.dp(this, 48), UiKit.dp(this, 48), Gravity.TOP | Gravity.END);
+        clp.setMargins(0, UiKit.dp(this, 20), UiKit.dp(this, 20), 0);
+        close.setLayoutParams(clp);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                removeSettingsOverlay();
+            }
+        });
+        settingsOverlay.addView(close);
+        settingsOverlay.bringToFront();
+        root.addView(settingsOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void removeSettingsOverlay() {
+        settingsOpen = false;
+        if (settingsOverlay != null) {
+            root.removeView(settingsOverlay);
+            settingsOverlay = null;
         }
     }
 
@@ -274,7 +436,7 @@ public class TemplateActivity extends Activity
         bm.accountId = acc.id;
         bm.title = currentTitle.isEmpty() ? url : currentTitle;
         bm.url = url;
-        bm.iconName = "Bookmark";
+        bm.iconName = UiKit.GLYPHS[0];
         bm.colorHex = acc.colorHex;
         bm.orderIndex = store.getBookmarks(acc.id).size();
         store.saveBookmark(bm);
@@ -319,9 +481,14 @@ public class TemplateActivity extends Activity
         store.setFlag(key, !cur);
         if ("desktopMode".equals(key)) {
             applyUserAgent();
+            applyPinchZoom();
             webView.reload();
         } else if ("jsEnabled".equals(key)) {
             webView.getSettings().setJavaScriptEnabled(!cur);
+        } else if ("forceDarkEnabled".equals(key)) {
+            applyForceDark();
+        } else if ("thirdPartyCookiesBlocked".equals(key)) {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !cur);
         }
         refreshDrawers();
     }
@@ -329,7 +496,9 @@ public class TemplateActivity extends Activity
     private boolean defaultFor(String key) {
         if ("adblockEnabled".equals(key)) return true;
         if ("cookieFooterBlockEnabled".equals(key)) return true;
+        if ("thirdPartyCookiesBlocked".equals(key)) return true;
         if ("jsEnabled".equals(key)) return true;
+        if ("pinchZoomEnabled".equals(key)) return true;
         return false;
     }
 
@@ -364,12 +533,7 @@ public class TemplateActivity extends Activity
 
     @Override
     public void onOpenSettings() {
-        ManageDialogs.showSettings(this, store, this, new Runnable() {
-            @Override
-            public void run() {
-                refreshDrawers();
-            }
-        });
+        openSettingsScreen();
     }
 
     // ===== ManageDialogs.SettingsHost =====
@@ -396,12 +560,22 @@ public class TemplateActivity extends Activity
         pendingJsonHandler = handler;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/json");
+        intent.setType("*/*");
         try {
             startActivityForResult(intent, IMPORT_JSON_REQUEST);
         } catch (ActivityNotFoundException e) {
             pendingJsonHandler = null;
         }
+    }
+
+    @Override
+    public void pickTextFile(ManageDialogs.UriHandler handler) {
+        pickJsonFile(handler);
+    }
+
+    @Override
+    public void exportJson(Uri uri) {
+        // Not used by the current export flow (exports go to Downloads).
     }
 
     // ===== config =====
@@ -421,7 +595,6 @@ public class TemplateActivity extends Activity
             startUrl = config.optString("url", startUrl);
             appName = config.optString("name", appName);
         } catch (Exception ignored) {
-            // Fall back to defaults.
         }
         setTitle(appName);
         return config;
@@ -434,6 +607,41 @@ public class TemplateActivity extends Activity
             webView.getSettings().setUserAgentString(DESKTOP_UA);
         } else {
             webView.getSettings().setUserAgentString(null);
+        }
+    }
+
+    /** Desktop mode: no pinch zoom on input fields, fills canvas. */
+    private void applyPinchZoom() {
+        WebSettings s = webView.getSettings();
+        boolean pinch = store.getFlag("pinchZoomEnabled", true) && !store.getFlag("desktopMode", false);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setSupportZoom(pinch);
+        s.setBuiltInZoomControls(!store.getFlag("desktopMode", false));
+        if (store.getFlag("desktopMode", false)) {
+            // Desktop: fill width, no initial zoom, no form-field zoom.
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            s.setSupportZoom(false);
+            s.setBuiltInZoomControls(false);
+            webView.evaluateJavascript(
+                    "(function(){"
+                            + "document.querySelectorAll('input,textarea,select').forEach(function(el){"
+                            + "el.style.fontSize='16px';});"
+                            + "})();", null);
+        }
+    }
+
+    /** Native Chromium FORCE_DARK (API 29+). */
+    private void applyForceDark() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        try {
+            if (store.getForceDark()) {
+                webView.getSettings().setForceDark(WebSettings.FORCE_DARK_ON);
+            } else {
+                webView.getSettings().setForceDark(WebSettings.FORCE_DARK_OFF);
+            }
+        } catch (Exception ignored) {
         }
     }
 
@@ -478,28 +686,18 @@ public class TemplateActivity extends Activity
         s.setDatabaseEnabled(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        s.setSupportZoom(true);
-        s.setBuiltInZoomControls(true);
-        s.setDisplayZoomControls(false);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setMediaPlaybackRequiresUserGesture(
                 !store.getFlag("backgroundPlaybackEnabled", false));
         applyUserAgent();
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                if (isDarkTheme()) {
-                    s.setForceDark(WebSettings.FORCE_DARK_ON);
-                }
-            } catch (Exception ignored) {
-                // Ignore if device ROM lacks dark algorithm.
-            }
-        }
+        applyPinchZoom();
+        applyForceDark();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView,
+                    !store.getFlag("thirdPartyCookiesBlocked", true));
         }
         CookieManager.getInstance().setAcceptCookie(true);
 
@@ -579,23 +777,20 @@ public class TemplateActivity extends Activity
                     currentTitle = view.getTitle() != null ? view.getTitle() : currentTitle;
                 } catch (Exception ignored) {
                 }
-                // 1. Cookie banner cleaner (mirror hub order).
+                applyZoom(store.getZoomPercent());
+                // 1. Cookie banner cleaner
                 if (store.getFlag("cookieFooterBlockEnabled", true)) {
                     view.evaluateJavascript(WebBits.COOKIE_BANNER_REMOVER_JS, null);
                 }
-                // 2. Blob bridge.
+                // 2. Blob bridge
                 view.evaluateJavascript(WebBits.BLOB_DOWNLOAD_BRIDGE_JS, null);
-                // 3. Forced dark CSS if dark theme.
-                if (isDarkTheme()) {
-                    view.evaluateJavascript(WebBits.forceDarkCss(), null);
-                }
-                // 4. Userscripts (enabled only).
+                // 3. Userscripts
                 for (Models.Userscript script : store.getScripts()) {
                     if (script.enabled && script.code != null) {
                         view.evaluateJavascript(script.code, null);
                     }
                 }
-                // 5. Custom CSS (enabled only).
+                // 4. Custom CSS
                 for (Models.CssRule css : store.getCss()) {
                     if (css.enabled && css.code != null) {
                         view.evaluateJavascript(WebBits.cssInjectJs(css.code), null);
@@ -627,9 +822,7 @@ public class TemplateActivity extends Activity
             @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
-                if (filePathCallback != null) {
-                    filePathCallback.onReceiveValue(null);
-                }
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 filePathCallback = callback;
                 boolean allowMultiple = params != null
                         && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
@@ -646,9 +839,7 @@ public class TemplateActivity extends Activity
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType(mime);
-                if (allowMultiple) {
-                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                }
+                if (allowMultiple) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try {
                     startActivityForResult(
                             Intent.createChooser(intent, "Selecionar Arquivo"),
@@ -662,7 +853,7 @@ public class TemplateActivity extends Activity
 
             @Override
             public boolean onJsAlert(WebView view, String url, String message,
-                                     JsResult result) {
+                                     android.webkit.JsResult result) {
                 if (store.getFlag("cookieFooterBlockEnabled", true) && message != null
                         && (message.toLowerCase().contains("cookie")
                         || message.toLowerCase().contains("consent"))) {
@@ -683,7 +874,6 @@ public class TemplateActivity extends Activity
                             new DownloadManager.Request(Uri.parse(url));
                     request.setMimeType(mimeType);
                     request.addRequestHeader("User-Agent", userAgent);
-                    request.setDescription("Baixando arquivo...");
                     request.setTitle(fileName);
                     request.allowScanningByMediaScanner();
                     request.setNotificationVisibility(
@@ -692,24 +882,11 @@ public class TemplateActivity extends Activity
                             Environment.DIRECTORY_DOWNLOADS, fileName);
                     DownloadManager dm = (DownloadManager) getSystemService(
                             Context.DOWNLOAD_SERVICE);
-                    if (dm != null) {
-                        dm.enqueue(request);
-                        Toast.makeText(getApplicationContext(), "Baixando " + fileName,
-                                Toast.LENGTH_SHORT).show();
-                    }
-                } catch (Exception e) {
-                    Toast.makeText(getApplicationContext(), "Falha no download",
-                            Toast.LENGTH_SHORT).show();
+                    if (dm != null) dm.enqueue(request);
+                } catch (Exception ignored) {
                 }
             }
         });
-    }
-
-    private boolean isDarkTheme() {
-        String mode = store != null ? store.getTheme("SYSTEM") : "SYSTEM";
-        if ("DARK".equals(mode)) return true;
-        if ("LIGHT".equals(mode)) return false;
-        return UiKit.isDark(this);
     }
 
     private void saveBlobToDownloads(String fileName, byte[] bytes) {
@@ -718,8 +895,7 @@ public class TemplateActivity extends Activity
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                 Uri uri = getContentResolver().insert(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (uri == null) return;
@@ -727,22 +903,13 @@ public class TemplateActivity extends Activity
                 if (out == null) return;
                 out.write(bytes);
                 out.close();
-            } else {
-                java.io.File dir = Environment.getExternalStoragePublicDirectory(
-                        Environment.DIRECTORY_DOWNLOADS);
-                java.io.File f = new java.io.File(dir, fileName);
-                java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
-                fos.write(bytes);
-                fos.close();
             }
         } catch (Exception ignored) {
         }
     }
 
     private void openReader(String title, String content) {
-        if (readerDialog != null && readerDialog.isShowing()) {
-            readerDialog.dismiss();
-        }
+        if (readerDialog != null && readerDialog.isShowing()) readerDialog.dismiss();
         readerDialog = ManageDialogs.showReader(this,
                 title != null ? title : "", content != null ? content : "");
     }
@@ -760,8 +927,7 @@ public class TemplateActivity extends Activity
                         }
                         filePathCallback.onReceiveValue(results);
                     } else if (data.getData() != null) {
-                        filePathCallback.onReceiveValue(
-                                new Uri[]{data.getData()});
+                        filePathCallback.onReceiveValue(new Uri[]{data.getData()});
                     } else {
                         filePathCallback.onReceiveValue(null);
                     }
@@ -774,8 +940,7 @@ public class TemplateActivity extends Activity
         }
         if (requestCode == IMPORT_JSON_REQUEST) {
             if (pendingJsonHandler != null) {
-                if (resultCode == Activity.RESULT_OK && data != null
-                        && data.getData() != null) {
+                if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
                     pendingJsonHandler.onUri(data.getData());
                 }
                 pendingJsonHandler = null;
@@ -788,22 +953,14 @@ public class TemplateActivity extends Activity
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            // 1. Close reader overlay (mirror hub order).
+            if (settingsOpen) { removeSettingsOverlay(); return true; }
             if (readerDialog != null && readerDialog.isShowing()) {
                 readerDialog.dismiss();
                 readerDialog = null;
                 return true;
             }
-            // 2. Close drawers.
-            if (drawerState != 0) {
-                closeDrawers();
-                return true;
-            }
-            // 3. WebView back.
-            if (webView != null && webView.canGoBack()) {
-                webView.goBack();
-                return true;
-            }
+            if (drawerState != 0) { closeDrawers(); return true; }
+            if (webView != null && webView.canGoBack()) { webView.goBack(); return true; }
         }
         return super.onKeyDown(keyCode, event);
     }
@@ -811,42 +968,38 @@ public class TemplateActivity extends Activity
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (webView != null) {
-            webView.saveState(outState);
-        }
+        if (webView != null) webView.saveState(outState);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        if (webView != null) {
-            webView.onPause();
-        }
+        if (webView != null) webView.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (webView != null) {
-            webView.onResume();
-        }
-        try {
-            CookieManager.getInstance().flush();
-        } catch (Exception ignored) {
-        }
+        if (webView != null) webView.onResume();
         applyFullscreen(fullscreen);
     }
 
     @Override
     protected void onDestroy() {
         if (webView != null) {
-            try {
-                root.removeView(webView);
-            } catch (Exception ignored) {
-            }
+            try { root.removeView(webView); } catch (Exception ignored) {}
             webView.destroy();
             webView = null;
         }
         super.onDestroy();
+    }
+
+    // Small helper to keep the nav bar construction tidy.
+    private static final class LinearLayoutHolder {
+        android.widget.LinearLayout create(Context ctx) {
+            android.widget.LinearLayout l = new android.widget.LinearLayout(ctx);
+            l.setOrientation(android.widget.LinearLayout.VERTICAL);
+            return l;
+        }
     }
 }

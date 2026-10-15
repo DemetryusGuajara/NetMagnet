@@ -74,9 +74,6 @@ jobs:
     - name: Embed template APK into the app assets
       run: |
         set -e
-        # Clear stale build outputs so the new template.apk is always re-embedded
-        rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets
-        rm -rf app/build/intermediates/processed_res app/build/intermediates/incremental/mergeDevAssets
         mkdir -p app/src/main/assets
         cp template/build/outputs/apk/debug/template-debug.apk app/src/main/assets/template.apk
         ls -la app/src/main/assets

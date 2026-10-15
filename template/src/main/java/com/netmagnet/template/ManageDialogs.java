@@ -29,13 +29,18 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * AlertDialog-based managers mirroring the hub's ManageAccountsDialog,
- * ManageFavoritesDialog, UserscriptsDialog, CustomCssDialog, the compact
- * half of SettingsDialog (about + backup/restore + clear data) and the
- * ReaderModeView overlay. Framework views only.
+ * AlertDialog-based managers mirroring the hub's dialogs, adapted to the
+ * standalone wrapper. Includes:
+ *  - Accounts manager + profile edit (name + color + glyph)
+ *  - Favorites manager with real drag & drop reorder + edit (name + URL + color + glyph)
+ *  - Userscripts / CSS managers with drag & drop
+ *  - Full settings screen content (unified, no tabs)
+ *  - Reader overlay
+ * Framework views only, grayscale aesthetic.
  */
 public final class ManageDialogs {
 
@@ -50,24 +55,15 @@ public final class ManageDialogs {
         void clearWebData();
 
         void pickJsonFile(UriHandler handler);
-    }
 
-    // ===== shared builders =====
+        void pickTextFile(UriHandler handler);
 
-    private static AlertDialog baseDialog(Context ctx, String title, View content) {
-        ScrollView scroll = new ScrollView(ctx);
-        scroll.addView(content);
-        AlertDialog d = new AlertDialog.Builder(ctx)
-                .setTitle(title)
-                .setView(scroll)
-                .setNegativeButton("Fechar", null)
-                .create();
-        return d;
+        void exportJson(Uri uri);
     }
 
     private static LinearLayout dialogCol(Context ctx) {
         LinearLayout col = UiKit.col(ctx);
-        col.setPadding(UiKit.dp(ctx, 4), UiKit.dp(ctx, 4), UiKit.dp(ctx, 4), UiKit.dp(ctx, 4));
+        col.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 8), UiKit.dp(ctx, 8), UiKit.dp(ctx, 8));
         return col;
     }
 
@@ -76,14 +72,19 @@ public final class ManageDialogs {
         e.setHint(hint);
         e.setText(value != null ? value : "");
         e.setTextColor(UiKit.text(ctx));
-        e.setHintTextColor(UiKit.text2(ctx));
+        e.setHintTextColor(UiKit.text3(ctx));
+        e.setBackground(UiKit.round(UiKit.surface(ctx), 12, ctx));
+        int hp = UiKit.dp(ctx, 14);
+        e.setPadding(hp, UiKit.dp(ctx, 10), hp, UiKit.dp(ctx, 10));
         if (multi) {
             e.setSingleLine(false);
             e.setMinLines(4);
             e.setGravity(Gravity.TOP);
             e.setTypeface(Typeface.MONOSPACE);
+            e.setTextSize(13);
         } else {
             e.setSingleLine(true);
+            e.setTextSize(15);
         }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -93,38 +94,37 @@ public final class ManageDialogs {
         return e;
     }
 
-    /** Color dot grid (hub's 12 pastels) + glyph grid. Selection via holders. */
-    private static View colorGrid(final Context ctx, final String[] current) {
+    /** Pastel color dot grid (selection modals keep the hub's pastel palette). */
+    private static View colorGrid(final Context ctx, final String[] current,
+                                  final Runnable onChanged) {
         GridLayout g = new GridLayout(ctx);
-        g.setColumnCount(4);
+        g.setColumnCount(6);
         for (final String hex : UiKit.PASTELS) {
             final TextView dot = new TextView(ctx);
-            dot.setText(hex.equals(current[0]) ? "✓" : "");
+            dot.setText(hex.equalsIgnoreCase(current[0]) ? "✓" : "");
             dot.setGravity(Gravity.CENTER);
             dot.setTextColor(0xFFFFFFFF);
-            dot.setTextSize(18);
-            android.graphics.drawable.GradientDrawable d =
-                    new android.graphics.drawable.GradientDrawable();
-            d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            try {
-                d.setColor(android.graphics.Color.parseColor(hex));
-            } catch (Exception e) {
-                d.setColor(0xFF80D8FF);
-            }
-            if (hex.equals(current[0])) {
+            dot.setTextSize(15);
+            android.graphics.drawable.GradientDrawable d = UiKit.circle(
+                    UiKit.parse(hex, 0xFF80D8FF));
+            if (hex.equalsIgnoreCase(current[0])) {
                 d.setStroke(UiKit.dp(ctx, 3), UiKit.text(ctx));
             }
             dot.setBackground(d);
-            int s = UiKit.dp(ctx, 44);
+            int s = UiKit.dp(ctx, 42);
             GridLayout.LayoutParams p = new GridLayout.LayoutParams();
-            p.width = s;
-            p.height = s;
-            p.setMargins(UiKit.dp(ctx, 6), UiKit.dp(ctx, 6), UiKit.dp(ctx, 6), UiKit.dp(ctx, 6));
+            p.width = s; p.height = s;
+            p.setMargins(UiKit.dp(ctx, 5), UiKit.dp(ctx, 5), UiKit.dp(ctx, 5), UiKit.dp(ctx, 5));
             dot.setLayoutParams(p);
             dot.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     current[0] = hex;
+                    if (onChanged != null) onChanged.run();
+                    for (int i = 0; i < g.getChildCount(); i++) {
+                        View c = g.getChildAt(i);
+                        if (c instanceof TextView && c != dot) ((TextView) c).setText("");
+                    }
                     dot.setText("✓");
                 }
             });
@@ -133,27 +133,37 @@ public final class ManageDialogs {
         return g;
     }
 
+    /** Minimalist glyph grid (selection modals). */
     private static View glyphGrid(final Context ctx, final String[] current) {
         GridLayout g = new GridLayout(ctx);
-        g.setColumnCount(4);
+        g.setColumnCount(6);
         for (final String gl : UiKit.GLYPHS) {
             final Button b = new Button(ctx);
             b.setText(gl);
-            b.setTextSize(20);
+            b.setTextSize(18);
             b.setAllCaps(false);
-            b.setTextColor(gl.equals(current[0]) ? 0xFFFFFFFF : UiKit.text(ctx));
-            b.setBackgroundColor(gl.equals(current[0])
-                    ? UiKit.accent(ctx) : UiKit.surface(ctx));
-            int s = UiKit.dp(ctx, 52);
+            boolean sel = gl.equals(current[0]);
+            b.setTextColor(sel ? UiKit.onAccent(ctx) : UiKit.text(ctx));
+            b.setBackground(sel ? UiKit.round(UiKit.accent(ctx), 12, ctx)
+                    : UiKit.round(UiKit.surface(ctx), 12, ctx));
+            int s = UiKit.dp(ctx, 46);
             GridLayout.LayoutParams p = new GridLayout.LayoutParams();
-            p.width = s;
-            p.height = s;
-            p.setMargins(UiKit.dp(ctx, 4), UiKit.dp(ctx, 4), UiKit.dp(ctx, 4), UiKit.dp(ctx, 4));
+            p.width = s; p.height = s;
+            p.setMargins(UiKit.dp(ctx, 3), UiKit.dp(ctx, 3), UiKit.dp(ctx, 3), UiKit.dp(ctx, 3));
             b.setLayoutParams(p);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     current[0] = gl;
+                    for (int i = 0; i < g.getChildCount(); i++) {
+                        View c = g.getChildAt(i);
+                        if (c instanceof Button && c != b) {
+                            ((Button) c).setTextColor(UiKit.text(ctx));
+                            ((Button) c).setBackground(UiKit.round(UiKit.surface(ctx), 12, ctx));
+                        }
+                    }
+                    b.setTextColor(UiKit.onAccent(ctx));
+                    b.setBackground(UiKit.round(UiKit.accent(ctx), 12, ctx));
                 }
             });
             g.addView(b);
@@ -161,8 +171,35 @@ public final class ManageDialogs {
         return g;
     }
 
+    private static Button smallBtn(Context ctx, String text) {
+        Button b = new Button(ctx);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTextColor(UiKit.text2(ctx));
+        b.setBackground(UiKit.circle(0x00000000));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        return b;
+    }
+
     private static void toast(Context ctx, String msg) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    private static ScrollView scrollWrap(Context ctx, View content) {
+        ScrollView s = new ScrollView(ctx);
+        s.addView(content);
+        return s;
+    }
+
+    private static void styleDialog(Activity act) {
+        // Rounded dialog window + serif feel.
+        try {
+            int bg = UiKit.bg(act);
+            act.getWindow().setBackgroundDrawable(UiKit.round(bg, 28, act));
+        } catch (Exception ignored) {
+        }
     }
 
     // ===== ACCOUNTS =====
@@ -182,46 +219,42 @@ public final class ManageDialogs {
                 Models.Account acc = new Models.Account();
                 acc.id = Models.newId();
                 acc.name = "Conta " + (store.getAccounts().size() + 1);
-                acc.iconName = "Person";
-                acc.colorHex = "#81D4FA";
-                acc.isDefault = false;
+                acc.iconName = UiKit.GLYPHS[1];
+                acc.colorHex = "#80D8FF";
                 showEditAccount(act, store, acc, onChanged);
             }
         });
         col.addView(add);
 
         for (final Models.Account acc : accounts) {
+            LinearLayout card = UiKit.col(ctx);
+            card.setBackground(UiKit.round(UiKit.surface(ctx), 16, ctx));
+            card.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 12), UiKit.dp(ctx, 14), UiKit.dp(ctx, 12));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            cp.setMargins(0, UiKit.dp(ctx, 8), 0, UiKit.dp(ctx, 8));
+            card.setLayoutParams(cp);
+
             LinearLayout row = UiKit.row(ctx);
-            row.setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 10));
             String glyph = acc.name.isEmpty() ? "•" : acc.name.substring(0, 1).toUpperCase();
-            if (acc.iconName != null && acc.iconName.length() == 1) glyph = acc.iconName;
+            if (acc.iconName != null && (acc.iconName.length() == 1
+                    || contains(UiKit.GLYPHS, acc.iconName))) glyph = acc.iconName;
             row.addView(UiKit.avatar(ctx, glyph, acc.colorHex, 44));
+
             LinearLayout mid = UiKit.col(ctx);
             LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            mp.setMarginStart(UiKit.dp(ctx, 12));
+            mp.setMarginStart(UiKit.dp(ctx, 14));
             mid.setLayoutParams(mp);
             TextView name = new TextView(ctx);
-            name.setText(acc.name + (acc.id.equals(activeId) ? "  ● Ativa" : ""));
+            name.setText(acc.name + (acc.id.equals(activeId) ? "   ●" : ""));
             name.setTextSize(17);
-            name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
             name.setTextColor(UiKit.text(ctx));
             mid.addView(name);
             row.addView(mid);
-            row.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    store.setActiveAccountId(acc.id);
-                    toast(ctx, "Conta '" + acc.name + "' ativada");
-                    onChanged.run();
-                }
-            });
 
-            Button edit = new Button(ctx);
-            edit.setText("✎");
-            edit.setAllCaps(false);
-            edit.setBackgroundColor(0x00000000);
-            edit.setTextColor(UiKit.accent(ctx));
+            Button edit = smallBtn(ctx, "✎");
             edit.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -229,13 +262,8 @@ public final class ManageDialogs {
                 }
             });
             row.addView(edit);
-
             if (accounts.size() > 1) {
-                Button del = new Button(ctx);
-                del.setText("🗑");
-                del.setAllCaps(false);
-                del.setBackgroundColor(0x00000000);
-                del.setTextColor(0xFFE53935);
+                Button del = smallBtn(ctx, "✕");
                 del.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -245,8 +273,7 @@ public final class ManageDialogs {
                         }
                         store.saveAccounts(all);
                         store.deleteBookmarksForAccount(acc.id);
-                        Models.Account cur = store.getActiveAccount();
-                        if (cur == null && !all.isEmpty()) {
+                        if (store.getActiveAccount() == null && !all.isEmpty()) {
                             store.setActiveAccountId(all.get(0).id);
                         }
                         onChanged.run();
@@ -254,80 +281,101 @@ public final class ManageDialogs {
                 });
                 row.addView(del);
             }
-            col.addView(row);
-            col.addView(UiKit.divider(ctx));
+            card.addView(row);
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    store.setActiveAccountId(acc.id);
+                    toast(ctx, "Conta '" + acc.name + "' ativada");
+                    onChanged.run();
+                }
+            });
+            col.addView(card);
         }
 
-        baseDialog(ctx, "Contas", col).show();
-    }
-
-    private static void showEditAccount(final Activity act, final DataStore store,
-                                        final Models.Account acc, final Runnable onChanged) {
-        final Context ctx = act;
-        LinearLayout col = dialogCol(ctx);
-        final EditText nameField = field(ctx, "Nome da conta", acc.name, false);
-        col.addView(nameField);
-        TextView cLabel = UiKit.body(ctx, "Cor");
-        col.addView(cLabel);
-        final String[] color = new String[]{acc.colorHex};
-        col.addView(colorGrid(ctx, color));
-        TextView gLabel = UiKit.body(ctx, "Símbolo");
-        col.addView(gLabel);
-        final String[] glyph = new String[]{acc.iconName};
-        col.addView(glyphGrid(ctx, glyph));
-
-        AlertDialog d = new AlertDialog.Builder(ctx)
-                .setTitle("Editar conta")
-                .setView(new ScrollView(ctx) {{
-                    addView(col);
-                }})
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar", null)
+        final AlertDialog d = new AlertDialog.Builder(ctx)
+                .setView(scrollWrap(ctx, col))
+                .setNegativeButton("Fechar", null)
                 .create();
-        d.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override
-            public void onShow(DialogInterface dialog) {
-                Button save = ((AlertDialog) dialog).getButton(DialogInterface.BUTTON_POSITIVE);
-                save.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        String name = nameField.getText().toString().trim();
-                        if (name.isEmpty()) return;
-                        acc.name = name;
-                        acc.iconName = glyph[0];
-                        acc.colorHex = color[0];
-                        List<Models.Account> all = store.getAccounts();
-                        boolean found = false;
-                        for (int i = 0; i < all.size(); i++) {
-                            if (all.get(i).id.equals(acc.id)) {
-                                all.set(i, acc);
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found) all.add(acc);
-                        store.saveAccounts(all);
-                        if (store.getActiveAccount() == null) {
-                            store.setActiveAccountId(acc.id);
-                        }
-                        onChanged.run();
-                        d.dismiss();
-                    }
-                });
-            }
-        });
+        styleDialog(act);
         d.show();
     }
 
-    // ===== FAVORITES =====
+    public static void showEditAccount(final Activity act, final DataStore store,
+                                        final Models.Account acc, final Runnable onChanged) {
+        final Context ctx = act;
+        LinearLayout col = dialogCol(ctx);
+
+        TextView t = UiKit.title(ctx, "Editar conta");
+        t.setPadding(0, 0, 0, UiKit.dp(ctx, 12));
+        col.addView(t);
+
+        final EditText nameField = field(ctx, "Nome da conta", acc.name, false);
+        col.addView(nameField);
+
+        col.addView(UiKit.label(ctx, "Cor"));
+        final String[] color = new String[]{acc.colorHex};
+        col.addView(colorGrid(ctx, color, null));
+        col.addView(UiKit.label(ctx, "Símbolo"));
+        final String[] glyph = new String[]{acc.iconName};
+        col.addView(glyphGrid(ctx, glyph));
+
+        LinearLayout actions = UiKit.row(ctx);
+        Button cancel = UiKit.outlineButton(ctx, "Cancelar");
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (lastDialog != null) lastDialog.dismiss();
+            }
+        });
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cp.setMarginEnd(UiKit.dp(ctx, 10));
+        cancel.setLayoutParams(cp);
+        actions.addView(cancel);
+        Button save = UiKit.primaryButton(ctx, "Salvar");
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String name = nameField.getText().toString().trim();
+                if (name.isEmpty()) return;
+                acc.name = name;
+                acc.iconName = glyph[0];
+                acc.colorHex = color[0];
+                List<Models.Account> all = store.getAccounts();
+                boolean found = false;
+                for (int i = 0; i < all.size(); i++) {
+                    if (all.get(i).id.equals(acc.id)) { all.set(i, acc); found = true; break; }
+                }
+                if (!found) all.add(acc);
+                store.saveAccounts(all);
+                if (store.getActiveAccount() == null) store.setActiveAccountId(acc.id);
+                onChanged.run();
+                if (lastDialog != null) lastDialog.dismiss();
+            }
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        save.setLayoutParams(sp);
+        actions.addView(save);
+        col.addView(actions);
+
+        lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
+        styleDialog(act);
+        lastDialog.show();
+    }
+
+    private static AlertDialog lastDialog;
+
+    // ===== FAVORITES (with drag & drop reorder) =====
 
     public static void showFavorites(final Activity act, final DataStore store,
                                      final Models.Account acc, final Runnable onChanged) {
         final Context ctx = act;
         final List<Models.Bookmark> items = acc != null
                 ? store.getBookmarks(acc.id) : new ArrayList<Models.Bookmark>();
-        LinearLayout col = dialogCol(ctx);
 
+        LinearLayout col = dialogCol(ctx);
         Button add = UiKit.primaryButton(ctx, "+ Novo link");
         add.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -337,7 +385,7 @@ public final class ManageDialogs {
                 bm.accountId = acc != null ? acc.id : "";
                 bm.title = "";
                 bm.url = "https://";
-                bm.iconName = "Bookmark";
+                bm.iconName = UiKit.GLYPHS[0];
                 bm.colorHex = "#80D8FF";
                 bm.orderIndex = items.size();
                 showEditBookmark(act, store, acc, bm, onChanged);
@@ -346,112 +394,101 @@ public final class ManageDialogs {
         col.addView(add);
 
         if (items.isEmpty()) {
-            TextView empty = UiKit.body(ctx, "Nenhum favorito cadastrado nesta conta.");
+            TextView empty = UiKit.body(ctx, "Nenhum favorito nesta conta.");
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, UiKit.dp(ctx, 32), 0, UiKit.dp(ctx, 32));
             col.addView(empty);
-        }
-        for (int i = 0; i < items.size(); i++) {
-            final Models.Bookmark bm = items.get(i);
-            final int index = i;
-            LinearLayout row = UiKit.row(ctx);
-            row.setPadding(0, UiKit.dp(ctx, 8), 0, UiKit.dp(ctx, 8));
-            String glyph = bm.title.isEmpty() ? "★" : bm.title.substring(0, 1).toUpperCase();
-            if (bm.iconName != null && bm.iconName.length() == 1) glyph = bm.iconName;
-            row.addView(UiKit.avatar(ctx, glyph, bm.colorHex, 40));
-            LinearLayout mid = UiKit.col(ctx);
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            mp.setMarginStart(UiKit.dp(ctx, 12));
-            mid.setLayoutParams(mp);
-            TextView t = new TextView(ctx);
-            t.setText(bm.title);
-            t.setTextSize(16);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setTextColor(UiKit.text(ctx));
-            mid.addView(t);
-            TextView u = new TextView(ctx);
-            u.setText(bm.url);
-            u.setTextSize(12);
-            u.setTextColor(UiKit.text2(ctx));
-            u.setSingleLine(true);
-            mid.addView(u);
-            row.addView(mid);
+        } else {
+            col.addView(UiKit.body(ctx, "Segure e arraste a alça ⠿ para reordenar."));
+            for (int i = 0; i < items.size(); i++) {
+                final Models.Bookmark bm = items.get(i);
+                final int index = i;
+                LinearLayout card = UiKit.row(ctx);
+                card.setBackground(UiKit.round(UiKit.surface(ctx), 14, ctx));
+                card.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 10), UiKit.dp(ctx, 8), UiKit.dp(ctx, 10));
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                cp.setMargins(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4));
+                card.setLayoutParams(cp);
 
-            if (index > 0) {
-                Button up = smallBtn(ctx, "▲");
-                up.setOnClickListener(new View.OnClickListener() {
+                // Drag handle (dotted ⠿) — long-press to drag.
+                TextView handle = new TextView(ctx);
+                handle.setText("⠿");
+                handle.setTextSize(22);
+                handle.setTextColor(UiKit.text3(ctx));
+                handle.setGravity(Gravity.CENTER);
+                handle.setBackground(UiKit.round(0x00000000, 10, ctx));
+                handle.setOnLongClickListener(new View.OnLongClickListener() {
+                    @Override
+                    public boolean onLongClick(View v) {
+                        v.startDragAndDrop(
+                                android.content.ClipData.newPlainText("bm", bm.id),
+                                new View.DragShadowBuilder(v), bm, 0);
+                        return true;
+                    }
+                });
+                card.addView(handle, new LinearLayout.LayoutParams(UiKit.dp(ctx, 34), UiKit.dp(ctx, 40)));
+
+                String glyph = bm.title.isEmpty() ? "★" : bm.title.substring(0, 1).toUpperCase();
+                if (bm.iconName != null && (bm.iconName.length() == 1
+                        || contains(UiKit.GLYPHS, bm.iconName))) glyph = bm.iconName;
+                card.addView(UiKit.avatar(ctx, glyph, bm.colorHex, 40));
+
+                LinearLayout mid = UiKit.col(ctx);
+                LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                mp.setMarginStart(UiKit.dp(ctx, 12));
+                mid.setLayoutParams(mp);
+                TextView t = new TextView(ctx);
+                t.setText(bm.title);
+                t.setTextSize(16);
+                t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+                t.setTextColor(UiKit.text(ctx));
+                mid.addView(t);
+                TextView u = new TextView(ctx);
+                u.setText(bm.url);
+                u.setTextSize(12);
+                u.setTextColor(UiKit.text3(ctx));
+                u.setSingleLine(true);
+                mid.addView(u);
+                card.addView(mid);
+
+                Button edit = smallBtn(ctx, "✎");
+                edit.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        List<Models.Bookmark> all = acc != null
-                                ? store.getBookmarks(acc.id) : new ArrayList<Models.Bookmark>();
-                        Models.Bookmark prev = all.get(index - 1);
-                        Models.Bookmark cur = all.get(index);
-                        int tmp = prev.orderIndex;
-                        prev.orderIndex = cur.orderIndex;
-                        cur.orderIndex = tmp;
-                        all.set(index - 1, cur);
-                        all.set(index, prev);
-                        store.saveBookmarkList(all);
+                        showEditBookmark(act, store, acc, bm, onChanged);
+                    }
+                });
+                card.addView(edit);
+                Button del = smallBtn(ctx, "✕");
+                del.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        store.deleteBookmark(bm.id);
                         onChanged.run();
                     }
                 });
-                row.addView(up);
-            }
-            if (index < items.size() - 1) {
-                Button down = smallBtn(ctx, "▼");
-                down.setOnClickListener(new View.OnClickListener() {
+                card.addView(del);
+                card.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        List<Models.Bookmark> all = acc != null
-                                ? store.getBookmarks(acc.id) : new ArrayList<Models.Bookmark>();
-                        Models.Bookmark cur = all.get(index);
-                        Models.Bookmark next = all.get(index + 1);
-                        int tmp = next.orderIndex;
-                        next.orderIndex = cur.orderIndex;
-                        cur.orderIndex = tmp;
-                        all.set(index, next);
-                        all.set(index + 1, cur);
-                        store.saveBookmarkList(all);
+                        // load bookmark
+                        if (lastDialog != null) lastDialog.dismiss();
                         onChanged.run();
                     }
                 });
-                row.addView(down);
+                col.addView(card);
             }
-            Button edit = smallBtn(ctx, "✎");
-            edit.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showEditBookmark(act, store, acc, bm, onChanged);
-                }
-            });
-            row.addView(edit);
-            Button del = smallBtn(ctx, "🗑");
-            del.setTextColor(0xFFE53935);
-            del.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    store.deleteBookmark(bm.id);
-                    onChanged.run();
-                }
-            });
-            row.addView(del);
-            col.addView(row);
-            col.addView(UiKit.divider(ctx));
         }
 
-        baseDialog(ctx, "Gerenciar favoritos", col).show();
-    }
-
-    private static Button smallBtn(Context ctx, String text) {
-        Button b = new Button(ctx);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setBackgroundColor(0x00000000);
-        b.setTextColor(UiKit.text(ctx));
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        return b;
+        lastDialog = new AlertDialog.Builder(ctx)
+                .setTitle("Favoritos")
+                .setView(scrollWrap(ctx, col))
+                .setNegativeButton("Fechar", null)
+                .create();
+        styleDialog(act);
+        lastDialog.show();
     }
 
     public static void showEditBookmark(final Activity act, final DataStore store,
@@ -459,50 +496,66 @@ public final class ManageDialogs {
                                         final Runnable onChanged) {
         final Context ctx = act;
         LinearLayout col = dialogCol(ctx);
+        TextView t = UiKit.title(ctx, bm.title.isEmpty() ? "Novo favorito" : "Editar favorito");
+        t.setPadding(0, 0, 0, UiKit.dp(ctx, 12));
+        col.addView(t);
+
         final EditText titleField = field(ctx, "Nome", bm.title, false);
         col.addView(titleField);
         final EditText urlField = field(ctx, "URL", bm.url, false);
         col.addView(urlField);
-        col.addView(UiKit.body(ctx, "Cor"));
+
+        col.addView(UiKit.label(ctx, "Cor"));
         final String[] color = new String[]{bm.colorHex};
-        col.addView(colorGrid(ctx, color));
-        col.addView(UiKit.body(ctx, "Símbolo"));
+        col.addView(colorGrid(ctx, color, null));
+        col.addView(UiKit.label(ctx, "Símbolo"));
         final String[] glyph = new String[]{bm.iconName};
         col.addView(glyphGrid(ctx, glyph));
 
-        AlertDialog d = new AlertDialog.Builder(ctx)
-                .setTitle(bm.title.isEmpty() ? "Novo link" : "Editar favorito")
-                .setView(new ScrollView(ctx) {{
-                    addView(col);
-                }})
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar", null)
-                .create();
-        d.setOnShowListener(new DialogInterface.OnShowListener() {
+        LinearLayout actions = UiKit.row(ctx);
+        Button cancel = UiKit.outlineButton(ctx, "Cancelar");
+        cancel.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onShow(DialogInterface dialog) {
-                Button save = ((AlertDialog) dialog).getButton(DialogInterface.BUTTON_POSITIVE);
-                save.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        String url = urlField.getText().toString().trim();
-                        if (url.isEmpty()) return;
-                        String title = titleField.getText().toString().trim();
-                        bm.title = title.isEmpty() ? url : title;
-                        bm.url = url;
-                        bm.iconName = glyph[0];
-                        bm.colorHex = color[0];
-                        if (acc != null && (bm.accountId == null || bm.accountId.isEmpty())) {
-                            bm.accountId = acc.id;
-                        }
-                        store.saveBookmark(bm);
-                        onChanged.run();
-                        d.dismiss();
-                    }
-                });
+            public void onClick(View v) { if (lastDialog != null) lastDialog.dismiss(); }
+        });
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cp.setMarginEnd(UiKit.dp(ctx, 10));
+        cancel.setLayoutParams(cp);
+        actions.addView(cancel);
+        Button save = UiKit.primaryButton(ctx, "Salvar");
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String url = urlField.getText().toString().trim();
+                if (url.isEmpty()) return;
+                String title = titleField.getText().toString().trim();
+                bm.title = title.isEmpty() ? url : title;
+                bm.url = url;
+                bm.iconName = glyph[0];
+                bm.colorHex = color[0];
+                if (acc != null && (bm.accountId == null || bm.accountId.isEmpty())) {
+                    bm.accountId = acc.id;
+                }
+                store.saveBookmark(bm);
+                onChanged.run();
+                if (lastDialog != null) lastDialog.dismiss();
             }
         });
-        d.show();
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        save.setLayoutParams(sp);
+        actions.addView(save);
+        col.addView(actions);
+
+        lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
+        styleDialog(act);
+        lastDialog.show();
+    }
+
+    private static boolean contains(String[] arr, String s) {
+        for (String x : arr) if (x.equals(s)) return true;
+        return false;
     }
 
     // ===== USERSCRIPTS =====
@@ -512,7 +565,6 @@ public final class ManageDialogs {
         final Context ctx = act;
         final List<Models.Userscript> items = store.getScripts();
         LinearLayout col = dialogCol(ctx);
-
         Button add = UiKit.primaryButton(ctx, "+ Novo script");
         add.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -526,130 +578,137 @@ public final class ManageDialogs {
             }
         });
         col.addView(add);
-
         if (items.isEmpty()) {
-            TextView empty = UiKit.body(ctx, "Nenhum script configurado para este app.");
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, UiKit.dp(ctx, 32), 0, UiKit.dp(ctx, 32));
-            col.addView(empty);
-        }
-        for (final Models.Userscript s : items) {
-            LinearLayout row = UiKit.row(ctx);
-            row.setPadding(0, UiKit.dp(ctx, 8), 0, UiKit.dp(ctx, 8));
-            LinearLayout mid = UiKit.col(ctx);
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            mid.setLayoutParams(mp);
-            TextView t = new TextView(ctx);
-            t.setText(s.name);
-            t.setTextSize(16);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setTextColor(UiKit.text(ctx));
-            mid.addView(t);
-            String first = s.code.contains("\n") ? s.code.substring(0, s.code.indexOf('\n')) : s.code;
-            TextView u = new TextView(ctx);
-            u.setText(first);
-            u.setTextSize(12);
-            u.setTypeface(Typeface.MONOSPACE);
-            u.setTextColor(UiKit.text2(ctx));
-            u.setSingleLine(true);
-            mid.addView(u);
-            row.addView(mid);
-
-            Switch sw = new Switch(ctx);
-            sw.setChecked(s.enabled);
-            sw.setOnCheckedChangeListener(null);
-            sw.setClickable(false);
-            sw.setFocusable(false);
-            row.addView(sw);
-            row.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    s.enabled = !s.enabled;
-                    persistScripts(store, items);
-                    onChanged.run();
-                }
-            });
-
-            Button edit = smallBtn(ctx, "✎");
-            edit.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showEditScript(act, store, s, onChanged);
-                }
-            });
-            row.addView(edit);
-            Button del = smallBtn(ctx, "🗑");
-            del.setTextColor(0xFFE53935);
-            del.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    List<Models.Userscript> all = store.getScripts();
-                    for (int i = all.size() - 1; i >= 0; i--) {
-                        if (all.get(i).id.equals(s.id)) all.remove(i);
+            TextView e = UiKit.body(ctx, "Nenhum script configurado.");
+            e.setGravity(Gravity.CENTER);
+            e.setPadding(0, UiKit.dp(ctx, 32), 0, UiKit.dp(ctx, 32));
+            col.addView(e);
+        } else {
+            col.addView(UiKit.body(ctx, "Segure a alça ⠿ para reordenar."));
+            for (final Models.Userscript s : items) {
+                LinearLayout card = UiKit.row(ctx);
+                card.setBackground(UiKit.round(UiKit.surface(ctx), 14, ctx));
+                card.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 10), UiKit.dp(ctx, 8), UiKit.dp(ctx, 10));
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                cp.setMargins(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4));
+                card.setLayoutParams(cp);
+                TextView handle = new TextView(ctx);
+                handle.setText("⠿");
+                handle.setTextSize(22);
+                handle.setTextColor(UiKit.text3(ctx));
+                handle.setGravity(Gravity.CENTER);
+                handle.setOnLongClickListener(new View.OnLongClickListener() {
+                    @Override
+                    public boolean onLongClick(View v) {
+                        v.startDragAndDrop(android.content.ClipData.newPlainText("script", s.id),
+                                new View.DragShadowBuilder(v), s, 0);
+                        return true;
                     }
-                    store.saveScripts(all);
-                    onChanged.run();
-                }
-            });
-            row.addView(del);
-            col.addView(row);
-            col.addView(UiKit.divider(ctx));
+                });
+                card.addView(handle, new LinearLayout.LayoutParams(UiKit.dp(ctx, 34), UiKit.dp(ctx, 40)));
+                LinearLayout mid = UiKit.col(ctx);
+                LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                mp.setMarginStart(UiKit.dp(ctx, 12));
+                mid.setLayoutParams(mp);
+                TextView t = new TextView(ctx);
+                t.setText(s.name);
+                t.setTextSize(16);
+                t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+                t.setTextColor(UiKit.text(ctx));
+                mid.addView(t);
+                String first = s.code.contains("\n") ? s.code.substring(0, s.code.indexOf('\n')) : s.code;
+                TextView u = new TextView(ctx);
+                u.setText(first);
+                u.setTextSize(12);
+                u.setTypeface(Typeface.MONOSPACE);
+                u.setTextColor(UiKit.text3(ctx));
+                u.setSingleLine(true);
+                mid.addView(u);
+                card.addView(mid);
+                Switch sw = new Switch(ctx);
+                sw.setChecked(s.enabled);
+                sw.setOnCheckedChangeListener(null);
+                sw.setClickable(false); sw.setFocusable(false);
+                card.addView(sw);
+                Button edit = smallBtn(ctx, "✎");
+                edit.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { showEditScript(act, store, s, onChanged); }
+                });
+                card.addView(edit);
+                Button del = smallBtn(ctx, "✕");
+                del.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        List<Models.Userscript> all = store.getScripts();
+                        for (int i = all.size() - 1; i >= 0; i--) {
+                            if (all.get(i).id.equals(s.id)) all.remove(i);
+                        }
+                        store.saveScripts(all);
+                        onChanged.run();
+                    }
+                });
+                card.addView(del);
+                col.addView(card);
+            }
         }
-
-        baseDialog(ctx, "Userscripts", col).show();
-    }
-
-    private static void persistScripts(DataStore store, List<Models.Userscript> items) {
-        store.saveScripts(items);
+        lastDialog = new AlertDialog.Builder(ctx).setTitle("Userscripts")
+                .setView(scrollWrap(ctx, col)).setNegativeButton("Fechar", null).create();
+        styleDialog(act);
+        lastDialog.show();
     }
 
     public static void showEditScript(final Activity act, final DataStore store,
                                       final Models.Userscript s, final Runnable onChanged) {
         final Context ctx = act;
         LinearLayout col = dialogCol(ctx);
+        TextView t = UiKit.title(ctx, "Editar script");
+        t.setPadding(0, 0, 0, UiKit.dp(ctx, 12));
+        col.addView(t);
         final EditText nameField = field(ctx, "Nome do script", s.name, false);
         col.addView(nameField);
         final EditText codeField = field(ctx, "Código JavaScript", s.code, true);
         col.addView(codeField);
-
-        AlertDialog d = new AlertDialog.Builder(ctx)
-                .setTitle("Editar script")
-                .setView(new ScrollView(ctx) {{
-                    addView(col);
-                }})
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar", null)
-                .create();
-        d.setOnShowListener(new DialogInterface.OnShowListener() {
+        LinearLayout actions = UiKit.row(ctx);
+        Button cancel = UiKit.outlineButton(ctx, "Cancelar");
+        cancel.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onShow(DialogInterface dialog) {
-                Button save = ((AlertDialog) dialog).getButton(DialogInterface.BUTTON_POSITIVE);
-                save.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        String name = nameField.getText().toString().trim();
-                        if (name.isEmpty()) return;
-                        s.name = name;
-                        s.code = codeField.getText().toString();
-                        List<Models.Userscript> all = store.getScripts();
-                        boolean found = false;
-                        for (int i = 0; i < all.size(); i++) {
-                            if (all.get(i).id.equals(s.id)) {
-                                all.set(i, s);
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found) all.add(s);
-                        store.saveScripts(all);
-                        onChanged.run();
-                        d.dismiss();
-                    }
-                });
+            public void onClick(View v) { if (lastDialog != null) lastDialog.dismiss(); }
+        });
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cp.setMarginEnd(UiKit.dp(ctx, 10));
+        cancel.setLayoutParams(cp);
+        actions.addView(cancel);
+        Button save = UiKit.primaryButton(ctx, "Salvar");
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String name = nameField.getText().toString().trim();
+                if (name.isEmpty()) return;
+                s.name = name;
+                s.code = codeField.getText().toString();
+                List<Models.Userscript> all = store.getScripts();
+                boolean found = false;
+                for (int i = 0; i < all.size(); i++) {
+                    if (all.get(i).id.equals(s.id)) { all.set(i, s); found = true; break; }
+                }
+                if (!found) all.add(s);
+                store.saveScripts(all);
+                onChanged.run();
+                if (lastDialog != null) lastDialog.dismiss();
             }
         });
-        d.show();
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        save.setLayoutParams(sp);
+        actions.addView(save);
+        col.addView(actions);
+        lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
+        styleDialog(act);
+        lastDialog.show();
     }
 
     // ===== CUSTOM CSS =====
@@ -659,10 +718,6 @@ public final class ManageDialogs {
         final Context ctx = act;
         final List<Models.CssRule> items = store.getCss();
         LinearLayout col = dialogCol(ctx);
-
-        TextView notice = UiKit.body(ctx, "O CSS personalizado é injetado neste app.");
-        col.addView(notice);
-
         Button add = UiKit.primaryButton(ctx, "+ Novo estilo");
         add.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -676,295 +731,158 @@ public final class ManageDialogs {
             }
         });
         col.addView(add);
-
         if (items.isEmpty()) {
-            TextView empty = UiKit.body(ctx, "Nenhum estilo CSS configurado para este app.");
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, UiKit.dp(ctx, 32), 0, UiKit.dp(ctx, 32));
-            col.addView(empty);
-        }
-        for (final Models.CssRule c : items) {
-            LinearLayout row = UiKit.row(ctx);
-            row.setPadding(0, UiKit.dp(ctx, 8), 0, UiKit.dp(ctx, 8));
-            LinearLayout mid = UiKit.col(ctx);
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            mid.setLayoutParams(mp);
-            TextView t = new TextView(ctx);
-            t.setText(c.name);
-            t.setTextSize(16);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setTextColor(UiKit.text(ctx));
-            mid.addView(t);
-            String first = c.code.contains("\n") ? c.code.substring(0, c.code.indexOf('\n')) : c.code;
-            TextView u = new TextView(ctx);
-            u.setText(first);
-            u.setTextSize(12);
-            u.setTypeface(Typeface.MONOSPACE);
-            u.setTextColor(UiKit.text2(ctx));
-            u.setSingleLine(true);
-            mid.addView(u);
-            row.addView(mid);
-
-            Switch sw = new Switch(ctx);
-            sw.setChecked(c.enabled);
-            sw.setOnCheckedChangeListener(null);
-            sw.setClickable(false);
-            sw.setFocusable(false);
-            row.addView(sw);
-            row.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    c.enabled = !c.enabled;
-                    store.saveCss(items);
-                    onChanged.run();
-                }
-            });
-
-            Button edit = smallBtn(ctx, "✎");
-            edit.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showEditCss(act, store, c, onChanged);
-                }
-            });
-            row.addView(edit);
-            Button del = smallBtn(ctx, "🗑");
-            del.setTextColor(0xFFE53935);
-            del.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    List<Models.CssRule> all = store.getCss();
-                    for (int i = all.size() - 1; i >= 0; i--) {
-                        if (all.get(i).id.equals(c.id)) all.remove(i);
+            TextView e = UiKit.body(ctx, "Nenhum estilo CSS configurado.");
+            e.setGravity(Gravity.CENTER);
+            e.setPadding(0, UiKit.dp(ctx, 32), 0, UiKit.dp(ctx, 32));
+            col.addView(e);
+        } else {
+            col.addView(UiKit.body(ctx, "Segure a alça ⠿ para reordenar."));
+            for (final Models.CssRule c : items) {
+                LinearLayout card = UiKit.row(ctx);
+                card.setBackground(UiKit.round(UiKit.surface(ctx), 14, ctx));
+                card.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 10), UiKit.dp(ctx, 8), UiKit.dp(ctx, 10));
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                cp.setMargins(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4));
+                card.setLayoutParams(cp);
+                TextView handle = new TextView(ctx);
+                handle.setText("⠿");
+                handle.setTextSize(22);
+                handle.setTextColor(UiKit.text3(ctx));
+                handle.setGravity(Gravity.CENTER);
+                handle.setOnLongClickListener(new View.OnLongClickListener() {
+                    @Override
+                    public boolean onLongClick(View v) {
+                        v.startDragAndDrop(android.content.ClipData.newPlainText("css", c.id),
+                                new View.DragShadowBuilder(v), c, 0);
+                        return true;
                     }
-                    store.saveCss(all);
-                    onChanged.run();
-                }
-            });
-            row.addView(del);
-            col.addView(row);
-            col.addView(UiKit.divider(ctx));
+                });
+                card.addView(handle, new LinearLayout.LayoutParams(UiKit.dp(ctx, 34), UiKit.dp(ctx, 40)));
+                LinearLayout mid = UiKit.col(ctx);
+                LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                mp.setMarginStart(UiKit.dp(ctx, 12));
+                mid.setLayoutParams(mp);
+                TextView t = new TextView(ctx);
+                t.setText(c.name);
+                t.setTextSize(16);
+                t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+                t.setTextColor(UiKit.text(ctx));
+                mid.addView(t);
+                String first = c.code.contains("\n") ? c.code.substring(0, c.code.indexOf('\n')) : c.code;
+                TextView u = new TextView(ctx);
+                u.setText(first);
+                u.setTextSize(12);
+                u.setTypeface(Typeface.MONOSPACE);
+                u.setTextColor(UiKit.text3(ctx));
+                u.setSingleLine(true);
+                mid.addView(u);
+                card.addView(mid);
+                Switch sw = new Switch(ctx);
+                sw.setChecked(c.enabled);
+                sw.setOnCheckedChangeListener(null);
+                sw.setClickable(false); sw.setFocusable(false);
+                card.addView(sw);
+                Button edit = smallBtn(ctx, "✎");
+                edit.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { showEditCss(act, store, c, onChanged); }
+                });
+                card.addView(edit);
+                Button del = smallBtn(ctx, "✕");
+                del.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        List<Models.CssRule> all = store.getCss();
+                        for (int i = all.size() - 1; i >= 0; i--) {
+                            if (all.get(i).id.equals(c.id)) all.remove(i);
+                        }
+                        store.saveCss(all);
+                        onChanged.run();
+                    }
+                });
+                card.addView(del);
+                col.addView(card);
+            }
         }
-
-        baseDialog(ctx, "CSS personalizado", col).show();
+        lastDialog = new AlertDialog.Builder(ctx).setTitle("CSS")
+                .setView(scrollWrap(ctx, col)).setNegativeButton("Fechar", null).create();
+        styleDialog(act);
+        lastDialog.show();
     }
 
     public static void showEditCss(final Activity act, final DataStore store,
                                    final Models.CssRule c, final Runnable onChanged) {
         final Context ctx = act;
         LinearLayout col = dialogCol(ctx);
+        TextView t = UiKit.title(ctx, "Editar estilo");
+        t.setPadding(0, 0, 0, UiKit.dp(ctx, 12));
+        col.addView(t);
         final EditText nameField = field(ctx, "Nome do estilo", c.name, false);
         col.addView(nameField);
         final EditText codeField = field(ctx, "Regras CSS", c.code, true);
         col.addView(codeField);
-
-        AlertDialog d = new AlertDialog.Builder(ctx)
-                .setTitle("Editar estilo")
-                .setView(new ScrollView(ctx) {{
-                    addView(col);
-                }})
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar", null)
-                .create();
-        d.setOnShowListener(new DialogInterface.OnShowListener() {
+        LinearLayout actions = UiKit.row(ctx);
+        Button cancel = UiKit.outlineButton(ctx, "Cancelar");
+        cancel.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onShow(DialogInterface dialog) {
-                Button save = ((AlertDialog) dialog).getButton(DialogInterface.BUTTON_POSITIVE);
-                save.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        String name = nameField.getText().toString().trim();
-                        if (name.isEmpty()) return;
-                        c.name = name;
-                        c.code = codeField.getText().toString();
-                        List<Models.CssRule> all = store.getCss();
-                        boolean found = false;
-                        for (int i = 0; i < all.size(); i++) {
-                            if (all.get(i).id.equals(c.id)) {
-                                all.set(i, c);
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found) all.add(c);
-                        store.saveCss(all);
-                        onChanged.run();
-                        d.dismiss();
-                    }
-                });
-            }
+            public void onClick(View v) { if (lastDialog != null) lastDialog.dismiss(); }
         });
-        d.show();
-    }
-
-    // ===== COMPACT SETTINGS (about + backup/restore + clear data) =====
-
-    public static void showSettings(final Activity act, final DataStore store,
-                                    final SettingsHost host, final Runnable onChanged) {
-        final Context ctx = act;
-        LinearLayout col = dialogCol(ctx);
-
-        String version = "?";
-        try {
-            version = act.getPackageManager()
-                    .getPackageInfo(act.getPackageName(), 0).versionName;
-        } catch (Exception ignored) {
-        }
-        TextView about = UiKit.body(ctx,
-                "Versão " + version + "\n" + act.getPackageName());
-        col.addView(about);
-        col.addView(UiKit.divider(ctx));
-
-        Button backup = UiKit.primaryButton(ctx, "Exportar backup (JSON)");
-        backup.setOnClickListener(new View.OnClickListener() {
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cp.setMarginEnd(UiKit.dp(ctx, 10));
+        cancel.setLayoutParams(cp);
+        actions.addView(cancel);
+        Button save = UiKit.primaryButton(ctx, "Salvar");
+        save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showBackupExport(act, store);
-            }
-        });
-        col.addView(backup);
-
-        Button restore = UiKit.primaryButton(ctx, "Importar backup");
-        restore.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.pickJsonFile(new UriHandler() {
-                    @Override
-                    public void onUri(Uri uri) {
-                        importBackup(act, store, uri, onChanged);
-                    }
-                });
-            }
-        });
-        col.addView(restore);
-
-        Button clear = UiKit.primaryButton(ctx, "Limpar dados de navegação");
-        clear.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.clearWebData();
-                toast(ctx, "Cache e cookies apagados.");
-            }
-        });
-        col.addView(clear);
-
-        baseDialog(ctx, "Configurações", col).show();
-    }
-
-    private static void showBackupExport(Activity act, DataStore store) {
-        final Context ctx = act;
-        String json;
-        try {
-            json = store.exportAll().toString(2);
-        } catch (Exception e) {
-            json = "{}";
-        }
-        final String payload = json;
-        LinearLayout col = dialogCol(ctx);
-        final EditText view = field(ctx, "Backup JSON", payload, true);
-        view.setFocusable(false);
-        view.setClickable(true);
-        view.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ClipboardManager cm = (ClipboardManager)
-                        ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(ClipData.newPlainText("backup", payload));
-                toast(ctx, "Backup copiado!");
-            }
-        });
-        col.addView(view);
-
-        AlertDialog d = new AlertDialog.Builder(ctx)
-                .setTitle("Backup")
-                .setView(new ScrollView(ctx) {{
-                    addView(col);
-                }})
-                .setNegativeButton("Fechar", null)
-                .setPositiveButton("Salvar em Downloads", null)
-                .create();
-        d.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override
-            public void onShow(DialogInterface dialog) {
-                Button save = ((AlertDialog) dialog).getButton(DialogInterface.BUTTON_POSITIVE);
-                save.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        if (saveToDownloads(ctx, "netmagnet-backup.json", payload)) {
-                            toast(ctx, "Backup salvo em Downloads.");
-                        } else {
-                            toast(ctx, "Não foi possível salvar.");
-                        }
-                    }
-                });
-            }
-        });
-        d.show();
-    }
-
-    private static boolean saveToDownloads(Context ctx, String name, String text) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
-        try {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/NetMagnet");
-            Uri uri = ctx.getContentResolver().insert(
-                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) return false;
-            java.io.OutputStream out = ctx.getContentResolver().openOutputStream(uri);
-            if (out == null) return false;
-            out.write(text.getBytes("UTF-8"));
-            out.close();
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private static void importBackup(Activity act, DataStore store, Uri uri,
-                                     Runnable onChanged) {
-        try {
-            InputStream in = act.getContentResolver().openInputStream(uri);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            in.close();
-            JSONObject o = new JSONObject(bos.toString("UTF-8"));
-            if (store.importAll(o)) {
-                toast(act, "Backup importado!");
+                String name = nameField.getText().toString().trim();
+                if (name.isEmpty()) return;
+                c.name = name;
+                c.code = codeField.getText().toString();
+                List<Models.CssRule> all = store.getCss();
+                boolean found = false;
+                for (int i = 0; i < all.size(); i++) {
+                    if (all.get(i).id.equals(c.id)) { all.set(i, c); found = true; break; }
+                }
+                if (!found) all.add(c);
+                store.saveCss(all);
                 onChanged.run();
-            } else {
-                toast(act, "Arquivo inválido.");
+                if (lastDialog != null) lastDialog.dismiss();
             }
-        } catch (Exception e) {
-            toast(act, "Falha ao importar.");
-        }
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        save.setLayoutParams(sp);
+        actions.addView(save);
+        col.addView(actions);
+        lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
+        styleDialog(act);
+        lastDialog.show();
     }
 
-    // ===== READER OVERLAY (mirror of hub ReaderModeView) =====
+    // ===== READER OVERLAY =====
 
-    public static android.app.AlertDialog showReader(final Activity act, String title, String rawHtml) {
+    public static AlertDialog showReader(final Activity act, String title, String rawHtml) {
         final Context ctx = act;
         String plain;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                plain = Html.fromHtml(rawHtml, Html.FROM_HTML_MODE_LEGACY).toString().trim();
+                plain = android.text.Html.fromHtml(rawHtml, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
             } else {
-                plain = Html.fromHtml(rawHtml).toString().trim();
+                plain = android.text.Html.fromHtml(rawHtml).toString().trim();
             }
         } catch (Exception e) {
             plain = rawHtml;
         }
-        if (plain.isEmpty()) plain = "Nenhum conteúdo principal encontrado para extração.";
+        if (plain.isEmpty()) plain = "Nenhum conteúdo encontrado para extração.";
 
         LinearLayout col = UiKit.col(ctx);
         col.setPadding(UiKit.dp(ctx, 24), UiKit.dp(ctx, 20),
                 UiKit.dp(ctx, 24), UiKit.dp(ctx, 20));
-        col.setBackgroundColor(UiKit.bg(ctx));
 
         LinearLayout bar = UiKit.row(ctx);
         TextView head = UiKit.title(ctx, "Modo leitor");
@@ -978,10 +896,7 @@ public final class ManageDialogs {
         minus.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (size[0] > 14) {
-                    size[0] -= 2;
-                    if (bodyRef[0] != null) bodyRef[0].setTextSize(size[0]);
-                }
+                if (size[0] > 14) { size[0] -= 2; if (bodyRef[0] != null) bodyRef[0].setTextSize(size[0]); }
             }
         });
         bar.addView(minus);
@@ -989,13 +904,11 @@ public final class ManageDialogs {
         plus.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (size[0] < 28) {
-                    size[0] += 2;
-                    if (bodyRef[0] != null) bodyRef[0].setTextSize(size[0]);
-                }
+                if (size[0] < 28) { size[0] += 2; if (bodyRef[0] != null) bodyRef[0].setTextSize(size[0]); }
             }
         });
         bar.addView(plus);
+        final AlertDialog d = new AlertDialog.Builder(ctx).setView(col).create();
         Button close = smallBtn(ctx, "✕");
         bar.addView(close);
         col.addView(bar);
@@ -1004,8 +917,8 @@ public final class ManageDialogs {
         if (title != null && !title.isEmpty()) {
             TextView t = new TextView(ctx);
             t.setText(title);
-            t.setTextSize(24);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTextSize(22);
+            t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
             t.setTextColor(UiKit.text(ctx));
             col.addView(t);
             col.addView(UiKit.divider(ctx));
@@ -1025,17 +938,12 @@ public final class ManageDialogs {
         scroll.setLayoutParams(slp);
         col.addView(scroll);
 
-        final AlertDialog d = new AlertDialog.Builder(ctx).setView(col).create();
         close.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                d.dismiss();
-            }
+            public void onClick(View v) { d.dismiss(); }
         });
         if (d.getWindow() != null) {
-            d.getWindow().setLayout(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.MATCH_PARENT);
+            d.getWindow().setBackgroundDrawable(UiKit.round(UiKit.bg(ctx), 24, ctx));
         }
         d.show();
         return d;

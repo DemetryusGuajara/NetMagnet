@@ -50,7 +50,7 @@ import com.example.ui.dialogs.IconPickerDialog
 import com.example.ui.icons.IconCatalog
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.NetMagnetTheme
-
+import com.example.wrapper.WrapperActivity
 import com.example.wrapper.components.SettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -84,7 +84,19 @@ class MainActivity : ComponentActivity() {
 
             NetMagnetTheme(themeMode = themeMode) {
                 GeneratorScreen(
-                    onThemeChange = { themeMode = it }
+                    onThemeChange = { themeMode = it },
+                    onLaunchWebApp = { app ->
+                        val intent = Intent(this, WrapperActivity::class.java).apply {
+                            action = Intent.ACTION_VIEW
+                            data = Uri.parse("netmagnet://webapp/${app.id}")
+                            putExtra(WrapperActivity.EXTRA_APP_ID, app.id)
+                            putExtra(WrapperActivity.EXTRA_INITIAL_URL, app.url)
+                            putExtra(WrapperActivity.EXTRA_INITIAL_NAME, app.name)
+                            // Crucial for split-screen and separate task card in Android Recents!
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                        }
+                        startActivity(intent)
+                    }
                 )
                 if (showCrashDialog && pendingCrash != null) {
                     AlertDialog(
@@ -127,7 +139,8 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GeneratorScreen(
-    onThemeChange: (AppThemeMode) -> Unit
+    onThemeChange: (AppThemeMode) -> Unit,
+    onLaunchWebApp: (WebAppEntity) -> Unit
 ) {
     val context = LocalContext.current
     val dao = (context.applicationContext as NetMagnetApp).database.webAppDao()
@@ -560,6 +573,7 @@ fun GeneratorScreen(
             items(savedApps) { app ->
                 SavedAppItemCard(
                     app = app,
+                    onOpen = { onLaunchWebApp(app) },
                     onDownload = {
                         val f = app.apkPath?.let { File(it) }
                         if (f != null && f.exists()) {
@@ -576,11 +590,7 @@ fun GeneratorScreen(
                     onReinstall = {
                         val f = app.apkPath?.let { File(it) }
                         if (f != null && f.exists()) {
-                            // Use Activity context for startActivity to ensure proper flags
-                            val activity = context as? Activity
-                            activity?.let { act ->
-                                ApkGenerator.installApk(act, f)
-                            } ?: ApkGenerator.installApk(context, f)
+                            ApkGenerator.installApk(context, f)
                         } else {
                             Toast.makeText(
                                 context,
@@ -614,28 +624,31 @@ fun GeneratorScreen(
                     onTrash = {
                         scope.launch {
                             val path = app.apkPath
-                            // Always delete the internal APK file if it exists
                             if (path != null) {
+                                // Delete ONLY the internal file. Never uninstalls.
                                 withContext(Dispatchers.IO) {
                                     try {
                                         File(path).delete()
                                     } catch (_: Exception) {
                                     }
                                 }
+                                dao.updateWebApp(app.copy(apkPath = null))
+                                Toast.makeText(
+                                    context,
+                                    "Arquivo .apk excluído. O app instalado foi mantido.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                // No file left: remove the list entry and its data.
+                                dao.deleteWebApp(app)
+                                dao.deleteAccountsForWebApp(app.id)
+                                dao.deleteBookmarksForWebApp(app.id)
+                                dao.deleteScriptsForWebApp(app.id)
+                                dao.deleteCssForWebApp(app.id)
+                                Toast.makeText(context, "App removido da lista.", Toast.LENGTH_SHORT).show()
                             }
-                            // ALWAYS remove from list (and all associated data), regardless of file existence
-                            dao.deleteWebApp(app)
-                            dao.deleteAccountsForWebApp(app.id)
-                            dao.deleteBookmarksForWebApp(app.id)
-                            dao.deleteScriptsForWebApp(app.id)
-                            dao.deleteCssForWebApp(app.id)
-                            Toast.makeText(
-                                context,
-                                "App removido da lista. O app instalado no sistema foi mantido.",
-                                Toast.LENGTH_LONG
-                            ).show()
                         }
-                    },
+                    }
                 )
             }
 
@@ -714,6 +727,7 @@ fun GeneratorScreen(
 @Composable
 fun SavedAppItemCard(
     app: WebAppEntity,
+    onOpen: () -> Unit,
     onDownload: () -> Unit,
     onReinstall: () -> Unit,
     onGear: () -> Unit,
@@ -721,7 +735,8 @@ fun SavedAppItemCard(
 ) {
     Card(
         modifier = Modifier
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),

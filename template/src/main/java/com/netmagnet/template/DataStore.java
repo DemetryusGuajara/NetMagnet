@@ -97,7 +97,70 @@ public final class DataStore {
         ed.putBoolean("cfg_backgroundPlaybackEnabled", background);
         ed.putBoolean("cfg_jsEnabled", js);
         ed.putString("cfg_themeMode", theme);
+        ed.putBoolean("cfg_thirdPartyCookiesBlocked", true);
+        ed.putBoolean("cfg_pinchZoomEnabled", true);
+        ed.putBoolean("cfg_forceDarkEnabled", false);
+        ed.putInt("cfg_zoomPercent", 100);
         ed.apply();
+    }
+
+    // ===== extra flags / zoom =====
+
+    public boolean getForceDark() { return getFlag("forceDarkEnabled", false); }
+
+    public void setForceDark(boolean v) { setFlag("forceDarkEnabled", v); }
+
+    public int getZoomPercent() { return prefs.getInt("cfg_zoomPercent", 100); }
+
+    public void setZoomPercent(int pct) {
+        prefs.edit().putInt("cfg_zoomPercent", pct).apply();
+    }
+
+    /** Reorders bookmarks by the given id order. */
+    public void reorderBookmarks(List<String> orderedIds) {
+        List<Models.Bookmark> all = Models.bookmarkList(prefs.getString(K_BOOKMARKS, "[]"));
+        for (int i = 0; i < orderedIds.size(); i++) {
+            final String id = orderedIds.get(i);
+            for (int j = 0; j < all.size(); j++) {
+                if (all.get(j).id.equals(id)) {
+                    all.get(j).orderIndex = i;
+                    break;
+                }
+            }
+        }
+        persistBookmarks(all);
+    }
+
+    /** Reorders userscripts by the given id order. */
+    public void reorderScripts(List<String> orderedIds) {
+        List<Models.Userscript> all = Models.scriptList(prefs.getString(K_SCRIPTS, "[]"));
+        // Reorder in place by rebuilding the array in the given id order,
+        // appending any not mentioned (keeps everything).
+        java.util.List<Models.Userscript> ordered = new ArrayList<>();
+        for (String id : orderedIds) {
+            for (Models.Userscript s : all) {
+                if (s.id.equals(id)) { ordered.add(s); break; }
+            }
+        }
+        for (Models.Userscript s : all) {
+            if (!orderedIds.contains(s.id)) ordered.add(s);
+        }
+        saveScripts(ordered);
+    }
+
+    /** Reorders css rules by the given id order. */
+    public void reorderCss(List<String> orderedIds) {
+        List<Models.CssRule> all = Models.cssList(prefs.getString(K_CSS, "[]"));
+        java.util.List<Models.CssRule> ordered = new ArrayList<>();
+        for (String id : orderedIds) {
+            for (Models.CssRule c : all) {
+                if (c.id.equals(id)) { ordered.add(c); break; }
+            }
+        }
+        for (Models.CssRule c : all) {
+            if (!orderedIds.contains(c.id)) ordered.add(c);
+        }
+        saveCss(ordered);
     }
 
     // ===== accounts =====
