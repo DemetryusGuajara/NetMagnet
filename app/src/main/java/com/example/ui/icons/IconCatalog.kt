@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.R
 
 data class CatalogIcon(
     val name: String,
@@ -83,6 +84,77 @@ object IconCatalog {
     fun getVector(name: String): ImageVector {
         return icons.firstOrNull { it.name.equals(name, ignoreCase = true) }?.vector
             ?: Icons.Filled.Public
+    }
+
+    /**
+     * Drawable id of the same glyph, from the VectorDrawables bundled in the
+     * app (used to rasterise the launcher icon of generated APKs, so the APK
+     * icon matches the preview in the picker exactly).
+     */
+    fun getDrawableRes(name: String?): Int {
+        if (name == null) return R.drawable.nm_public
+        val key = name.lowercase()
+        return when (key) {
+            "public" -> R.drawable.nm_public
+            "home" -> R.drawable.nm_home
+            "star" -> R.drawable.nm_star
+            "bookmark" -> R.drawable.nm_bookmark
+            "favorite" -> R.drawable.nm_favorite
+            "search" -> R.drawable.nm_search
+            "code", "terminal" -> R.drawable.nm_code
+            "cloud" -> R.drawable.nm_cloud
+            "folder" -> R.drawable.nm_folder
+            "email" -> R.drawable.nm_email
+            "chat" -> R.drawable.nm_chat
+            "forum" -> R.drawable.nm_forum
+            "send" -> R.drawable.nm_send
+            "call" -> R.drawable.nm_call
+            "camera" -> R.drawable.nm_camera
+            "video" -> R.drawable.nm_video
+            "headphones" -> R.drawable.nm_headphones
+            "music" -> R.drawable.nm_music
+            "movie" -> R.drawable.nm_movie
+            "tv" -> R.drawable.nm_tv
+            "radio" -> R.drawable.nm_radio
+            "games" -> R.drawable.nm_games
+            "article" -> R.drawable.nm_article
+            "book" -> R.drawable.nm_book
+            "newspaper" -> R.drawable.nm_newspaper
+            "school" -> R.drawable.nm_school
+            "work" -> R.drawable.nm_work
+            "business" -> R.drawable.nm_business
+            "bank" -> R.drawable.nm_bank
+            "cart" -> R.drawable.nm_cart
+            "bag" -> R.drawable.nm_bag
+            "store" -> R.drawable.nm_store
+            "money" -> R.drawable.nm_money
+            "trending" -> R.drawable.nm_trending
+            "analytics" -> R.drawable.nm_analytics
+            "dashboard" -> R.drawable.nm_dashboard
+            "settings" -> R.drawable.nm_settings
+            "build" -> R.drawable.nm_build
+            "palette" -> R.drawable.nm_palette
+            "brush" -> R.drawable.nm_brush
+            "notifications" -> R.drawable.nm_notifications
+            "schedule" -> R.drawable.nm_schedule
+            "event" -> R.drawable.nm_event
+            "location" -> R.drawable.nm_location
+            "map" -> R.drawable.nm_map
+            "explore" -> R.drawable.nm_explore
+            "car" -> R.drawable.nm_car
+            "flight" -> R.drawable.nm_flight
+            "restaurant" -> R.drawable.nm_restaurant
+            "cafe" -> R.drawable.nm_cafe
+            "fitness" -> R.drawable.nm_fitness
+            "lock" -> R.drawable.nm_lock
+            "security", "shield" -> R.drawable.nm_security
+            "key" -> R.drawable.nm_key
+            "pets" -> R.drawable.nm_pets
+            "person" -> R.drawable.nm_person
+            "group" -> R.drawable.nm_group
+            "download" -> R.drawable.nm_download
+            else -> R.drawable.nm_public
+        }
     }
 
     // 12 curated soft pastel colors (no duplicates, no oversaturated tones)

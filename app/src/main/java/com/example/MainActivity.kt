@@ -30,9 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.vector.VectorPainter
-import androidx.compose.ui.graphics.painter.toImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +42,7 @@ import com.example.generator.apk.ApkGenerator
 import com.example.ui.crop.CropDialog
 import com.example.ui.dialogs.IconPickerDialog
 import com.example.ui.icons.IconCatalog
+import com.example.ui.icons.VectorIcons
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.NetMagnetTheme
 import com.example.wrapper.WrapperActivity
@@ -845,13 +843,13 @@ fun SavedAppItemCard(
 // Helpers
 
 /** Persists the chosen language. Applied on next attachBaseContext. */
-private fun applyLanguage(context: android.content.Context, lang: String) {
+fun applyLanguage(context: android.content.Context, lang: String) {
     context.getSharedPreferences("nm_prefs", android.content.Context.MODE_PRIVATE)
         .edit()
         .putString("language", lang)
         .apply()
     try {
-        context.recreate()
+        (context as? android.app.Activity)?.recreate()
     } catch (_: Exception) {
     }
 }
@@ -909,17 +907,14 @@ private fun getOrGenerateIconBitmap(
     paint.color = bgColor
     canvas.drawRoundRect(0f, 0f, 512f, 512f, 110f, 110f, paint)
 
-    // Draw the actual selected icon, tinted white, centered.
+    // Draw the ACTUAL selected icon (bundled VectorDrawable, same glyph the
+    // picker preview shows), tinted white, centered.
     try {
-        val size = androidx.compose.ui.unit.Dp(512f, androidx.compose.ui.unit.Dp.Unspecified)
-        val vector = IconCatalog.getVector(vectorName)
-        val imageVector = androidx.compose.ui.graphics.vector.VectorPainter(vector)
-        // Compose painter -> Android Bitmap via ImageBitmap conversion.
-        val img = imageVector.toImageBitmap(size, androidx.compose.ui.unit.Dp(300f))
-        val androidBmp = img.asAndroidBitmap()
-        val left = (512 - androidBmp.width) / 2f
-        val top = (512 - androidBmp.height) / 2f
-        canvas.drawBitmap(androidBmp, left, top, null)
+        val res = IconCatalog.getDrawableRes(vectorName)
+        val glyph = VectorIcons.drawWhite(context, res, 300)
+        val left = (512 - glyph.width) / 2f
+        val top = (512 - glyph.height) / 2f
+        canvas.drawBitmap(glyph, left, top, null)
     } catch (e: Exception) {
         // If the vector can't be rasterised, fall back to the white disc so the
         // icon is never blank.
