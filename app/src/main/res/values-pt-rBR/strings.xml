@@ -1,12 +1,8 @@
 <resources>
     <string name="app_name">NetMagnet</string>
-    <string name="app_tagline">WebApps Isolados e Gerador de APKs</string>
-    <string name="about_title">Sobre</string>
-    <string name="version_label">Versão %1$s</string>
     <string name="about_support_text">Considere apoiar o desenvolvimento desse projeto</string>
     <string name="about_credits_prefix">Projeto desenvolvido com amor ❤️ Por </string>
     <string name="about_credits_author">MediaMind Labs</string>
-    <string name="github_repository">Repositório GitHub</string>
     
     <!-- Generator Strings -->
     <string name="generator_title">NetMagnet</string>
@@ -23,14 +19,8 @@
     <string name="crop_icon_instruction">Faça pinça para zoom e arraste a imagem dentro do quadrado central visível</string>
     <string name="crop_confirm">Aplicar Corte</string>
     <string name="crop_cancel">Cancelar</string>
-    <string name="generate_app_button">Criar WebApp</string>
     <string name="export_apk_button">Criar App</string>
-    <string name="add_to_homescreen">Adicionar à Tela Inicial</string>
-    <string name="open_in_recent">Abrir em Janela Separada</string>
-    <string name="recent_apps_hint">Cada WebApp ganha seu próprio card nos Recentes do Android para tela dividida perfeita!</string>
     <string name="my_apps_title">Meus Apps</string>
-    <string name="no_apps_yet">Nenhum WebApp criado ainda. Digite uma URL acima para começar!</string>
-    <string name="delete_app_confirm">Excluir WebApp \"%1$s\"?</string>
     
     <!-- Wrapper Strings -->
     <string name="back">Voltar</string>
@@ -49,8 +39,6 @@
     <string name="add_new_link">Adicionar Novo Link</string>
     <string name="favorite_name">Nome</string>
     <string name="favorite_url">URL</string>
-    <string name="select_icon">Selecionar Ícone</string>
-    <string name="select_color">Selecionar Cor Pastel</string>
     <string name="select_icon_color">Selecionar cor e ícone</string>
     <string name="delete">Excluir</string>
     <string name="save">Salvar</string>
@@ -85,21 +73,6 @@
     
     <!-- Settings and Privacy -->
     <string name="settings_title">Configurações</string>
-    <string name="privacy_title">Privacidade e Web</string>
-    <string name="block_third_party_cookies">Bloquear cookies de terceiros</string>
-    <string name="block_cookie_footers">Bloquear rodapés e avisos de cookies</string>
-    <string name="enable_adblock">Ativar bloqueio de anúncios</string>
-    <string name="clear_data">Limpar Dados de Navegação</string>
-    <string name="clear_data_done">Cache, cookies e armazenamento local limpos.</string>
-    <string name="backup_title">Backup e Restauração</string>
-    <string name="backup_tab_scripts">Scripts</string>
-    <string name="backup_tab_css">CSS</string>
-    <string name="backup_tab_site">Config do Site</string>
-    <string name="backup_tab_app">Config do App</string>
-    <string name="export_data">Exportar</string>
-    <string name="import_data">Importar</string>
-    <string name="copied_to_clipboard">Copiado para a área de transferência!</string>
-    <string name="imported_successfully">Importado com sucesso!</string>
     
     <!-- Language -->
     <string name="language_title">Idioma</string>
@@ -109,7 +82,6 @@
     <string name="language_es">Español</string>
 
     <!-- Diagnostics (dev build variant only) -->
-    <string name="diag_export_log">Exportar log de diagnóstico</string>
     <string name="diag_log_hint">Este app registra diagnósticos em arquivo e salva crashes automaticamente. Anexe o .txt ao reportar bugs.</string>
     <string name="diag_dev_active">Diagnóstico ativo</string>
     <string name="diag_test_log">Testar log</string>

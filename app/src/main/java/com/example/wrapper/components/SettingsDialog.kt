@@ -40,23 +40,10 @@ import com.example.data.model.BookmarkEntity
 import com.example.data.model.CustomCssEntity
 import com.example.data.model.UserscriptEntity
 import com.example.data.model.WebAppEntity
-import org.json.JSONArray
-import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
-    webApp: WebAppEntity,
-    accounts: List<AccountEntity>,
-    bookmarks: List<BookmarkEntity>,
-    scripts: List<UserscriptEntity>,
-    cssList: List<CustomCssEntity>,
     onDismiss: () -> Unit,
-    onUpdateWebApp: (WebAppEntity) -> Unit,
-    onClearData: () -> Unit,
-    onImportScripts: (List<UserscriptEntity>) -> Unit,
-    onImportCss: (List<CustomCssEntity>) -> Unit,
-    onImportSiteConfig: (accounts: List<AccountEntity>, bookmarks: List<BookmarkEntity>) -> Unit,
     onLanguageSelected: (String) -> Unit
 ) {
     val context = LocalContext.current

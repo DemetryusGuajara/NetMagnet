@@ -334,28 +334,11 @@ fun WrapperScreen(
             )
         }
 
-        if (showSettingsDialog && webApp != null) {
+        if (showSettingsDialog) {
             SettingsDialog(
-                webApp = webApp!!,
-                accounts = accounts,
-                bookmarks = bookmarks,
-                scripts = userscripts,
-                cssList = customCss,
                 onDismiss = { showSettingsDialog = false },
-                onUpdateWebApp = { viewModel.updateWebApp(it) },
-                onClearData = {
-                    webViewRef?.clearCache(true)
-                    CookieManager.getInstance().removeAllCookies(null)
-                    WebStorage.getInstance().deleteAllData()
-                },
-                onImportScripts = { list -> list.forEach { viewModel.saveUserscript(it) } },
-                onImportCss = { list -> list.forEach { viewModel.saveCustomCss(it) } },
-                onImportSiteConfig = { accs, bms ->
-                    accs.forEach { viewModel.saveAccount(it) }
-                    bms.forEach { viewModel.addBookmark(it) }
-                },
                 onLanguageSelected = { langCode ->
-                    Toast.makeText(context, "Idioma configurado: $langCode", Toast.LENGTH_SHORT).show()
+                    com.example.applyLanguage(context, langCode)
                 }
             )
         }
@@ -402,10 +385,15 @@ private fun WebViewComponent(
                     }
                 }
 
-                // Force dark mode on web content if supported
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isDarkTheme) {
+                // Forced dark: Chromium's native algorithm (API 29+), the same
+                // mechanism as chrome://flags force-dark.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     try {
-                        settings.forceDark = WebSettings.FORCE_DARK_ON
+                        settings.forceDark = if (isDarkTheme) {
+                            WebSettings.FORCE_DARK_ON
+                        } else {
+                            WebSettings.FORCE_DARK_OFF
+                        }
                     } catch (e: Exception) {
                         // Ignore if device ROM lacks dark algorithm
                     }
@@ -544,17 +532,16 @@ private fun WebViewComponent(
                         // 2. Inject Blob Bridge
                         view?.evaluateJavascript(AdBlocker.BLOB_DOWNLOAD_BRIDGE_JS, null)
 
-                        // 3. Inject Forced Dark CSS if Dark Theme
-                        if (isDarkTheme) {
-                            view?.evaluateJavascript(AdBlocker.getForceDarkCss(), null)
-                        }
+                        // NOTE: forced dark is handled natively by
+                        // WebSettings.setForceDark (Chromium's own darkening),
+                        // never by injecting CSS that fights the page.
 
-                        // 4. Inject Userscripts
+                        // 3. Inject Userscripts
                         userscripts.forEach { script ->
                             view?.evaluateJavascript(script.code, null)
                         }
 
-                        // 5. Inject Custom CSS
+                        // 4. Inject Custom CSS
                         customCssList.forEach { cssItem ->
                             val safeCss = cssItem.cssCode.replace("`", "\\`")
                             val injectCssJs = """

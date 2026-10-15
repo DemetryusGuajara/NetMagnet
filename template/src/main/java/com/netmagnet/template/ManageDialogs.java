@@ -57,12 +57,22 @@ public final class ManageDialogs {
         return s;
     }
 
-    private static void styleDialog(Activity act) {
+    /** Rounded dialog window + transparent dim (called AFTER show()). */
+    private static void styleDialog(AlertDialog dialog) {
         try {
-            act.getWindow().setBackgroundDrawable(
-                    UiKit.round(UiKit.bg(act), 28, act));
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        UiKit.round(UiKit.bg(dialog.getContext()), 28, dialog.getContext()));
+                android.view.Window w = dialog.getWindow();
+                w.setDimAmount(0.45f);
+            }
         } catch (Exception ignored) {
         }
+    }
+
+    private static void showStyled(AlertDialog dialog) {
+        dialog.show();
+        styleDialog(dialog);
     }
 
     private static EditText field(Context ctx, String hint, String value, boolean multi) {
@@ -119,10 +129,11 @@ public final class ManageDialogs {
                 public void onClick(View v) {
                     current[0] = hex;
                     for (int i = 0; i < dots.size(); i++) {
-                        boolean sel = UiKit.PASTELS[i].equalsIgnoreCase(hex);
+                        String each = UiKit.PASTELS[i];
+                        boolean sel = each.equalsIgnoreCase(hex);
                         dots.get(i).setVisibility(sel ? View.VISIBLE : View.INVISIBLE);
                         android.graphics.drawable.GradientDrawable gd =
-                                UiKit.circle(UiKit.parse(hex, 0xFF80D8FF));
+                                UiKit.circle(UiKit.parse(each, 0xFF80D8FF));
                         if (sel) gd.setStroke(UiKit.dp(ctx, 3), UiKit.text(ctx));
                         dots.get(i).setBackground(gd);
                     }
@@ -309,8 +320,7 @@ public final class ManageDialogs {
                 .setView(scrollWrap(ctx, col))
                 .setNegativeButton("Fechar", null)
                 .create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
     }
 
     public static void showEditAccount(final Activity act, final DataStore store,
@@ -370,8 +380,7 @@ public final class ManageDialogs {
         col.addView(actions);
 
         lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
     }
 
     // ===== FAVORITES (drag & drop) =====
@@ -408,8 +417,7 @@ public final class ManageDialogs {
                 .setView(scrollWrap(ctx, col))
                 .setNegativeButton("Fechar", null)
                 .create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
 
         final Runnable[] rebuild = new Runnable[1];
         rebuild[0] = new Runnable() {
@@ -571,8 +579,7 @@ public final class ManageDialogs {
         col.addView(actions);
 
         lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
     }
 
     // ===== USERSCRIPTS (drag & drop) =====
@@ -606,8 +613,7 @@ public final class ManageDialogs {
                 .setView(scrollWrap(ctx, col))
                 .setNegativeButton("Fechar", null)
                 .create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
 
         final Runnable[] rebuild = new Runnable[1];
         rebuild[0] = new Runnable() {
@@ -772,8 +778,7 @@ public final class ManageDialogs {
         actions.addView(save);
         col.addView(actions);
         lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
     }
 
     // ===== CSS (drag & drop) =====
@@ -806,8 +811,7 @@ public final class ManageDialogs {
                 .setView(scrollWrap(ctx, col))
                 .setNegativeButton("Fechar", null)
                 .create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
 
         final Runnable[] rebuild = new Runnable[1];
         rebuild[0] = new Runnable() {
@@ -960,8 +964,7 @@ public final class ManageDialogs {
         actions.addView(save);
         col.addView(actions);
         lastDialog = new AlertDialog.Builder(ctx).setView(scrollWrap(ctx, col)).create();
-        styleDialog(act);
-        lastDialog.show();
+        showStyled(lastDialog);
     }
 
     // ===== READER OVERLAY =====
@@ -1050,11 +1053,8 @@ public final class ManageDialogs {
             @Override
             public void onClick(View v) { d.dismiss(); }
         });
-        try {
-            d.getWindow().setBackgroundDrawable(UiKit.round(UiKit.bg(ctx), 24, ctx));
-        } catch (Exception ignored) {
-        }
         d.show();
+        styleDialog(d);
         return d;
     }
 }

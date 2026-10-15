@@ -92,6 +92,7 @@ public class TemplateActivity extends Activity
     private String appName = "NetMagnet";
     private String currentUrl = "";
     private String currentTitle = "";
+    private TextView urlLabel;
 
     private static final String DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -246,13 +247,14 @@ public class TemplateActivity extends Activity
         TextView url = new TextView(this);
         url.setTextSize(11);
         url.setSingleLine(true);
+        url.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         url.setTextColor(UiKit.text2(this));
         url.setGravity(Gravity.CENTER);
         android.widget.LinearLayout.LayoutParams urlLp = new android.widget.LinearLayout.LayoutParams(
                 0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         url.setLayoutParams(urlLp);
-        url.setTag(url);
         row.addView(url);
+        this.urlLabel = url;
 
         controls.addView(row);
 
@@ -383,7 +385,22 @@ public class TemplateActivity extends Activity
         settingsOverlay.addView(SettingsScreen.build(this, store, appName, this, new Runnable() {
             @Override
             public void run() {
-                // toggles changed inside the settings screen
+                // Re-apply every runtime switch after the settings screen changed one.
+                applyUserAgent();
+                applyPinchZoom();
+                applyForceDark();
+                applyDesktopInputRules();
+                try {
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(webView,
+                            !store.getFlag("thirdPartyCookiesBlocked", true));
+                } catch (Exception ignored) {
+                }
+                if (webView != null) {
+                    webView.getSettings().setJavaScriptEnabled(store.getFlag("jsEnabled", true));
+                    webView.getSettings().setMediaPlaybackRequiresUserGesture(
+                            !store.getFlag("backgroundPlaybackEnabled", false));
+                    webView.reload();
+                }
             }
         }), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -497,6 +514,18 @@ public class TemplateActivity extends Activity
             webView.reload();
         } else if ("thirdPartyCookiesBlocked".equals(key)) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !cur);
+        } else if ("backgroundPlaybackEnabled".equals(key)) {
+            webView.getSettings().setMediaPlaybackRequiresUserGesture(!cur);
+            if (cur) {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } else {
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+            }
+            if (webView != null) webView.pauseTimers();
+            webView.resumeTimers();
+        } else if ("pinchZoomEnabled".equals(key)) {
+            applyPinchZoom();
         }
         refreshDrawers();
     }
@@ -516,6 +545,12 @@ public class TemplateActivity extends Activity
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception ignored) {
+        }
+    }
+
+    private void updateUrlLabel() {
+        if (urlLabel != null) {
+            urlLabel.setText(currentUrl.isEmpty() ? startUrl : currentUrl);
         }
     }
 
@@ -637,12 +672,26 @@ public class TemplateActivity extends Activity
             s.setLoadWithOverviewMode(true);
             s.setSupportZoom(false);
             s.setBuiltInZoomControls(false);
-            webView.evaluateJavascript(
-                    "(function(){"
-                            + "document.querySelectorAll('input,textarea,select').forEach(function(el){"
-                            + "el.style.fontSize='16px';});"
-                            + "})();", null);
         }
+    }
+
+    /**
+     * Desktop mode must never zoom when the user taps a text field.
+     * Android zooms into <input>s below 16px, so we enforce the floor after
+     * every page load (and observe late-injected forms).
+     */
+    private void applyDesktopInputRules() {
+        if (!store.getFlag("desktopMode", false)) return;
+        webView.evaluateJavascript(
+                "(function(){try{"
+                        + "function fix(){document.querySelectorAll('input,textarea,select')"
+                        + ".forEach(function(el){var s=parseFloat(getComputedStyle(el).fontSize)"
+                        + "||0; if(s<16){el.style.fontSize='16px';}});}"
+                        + "fix();"
+                        + "if(!window.__nmInputWatcher){window.__nmInputWatcher=1;"
+                        + "new MutationObserver(fix).observe(document.body||document.documentElement,"
+                        + "{childList:true,subtree:true});}"
+                        + "}catch(e){}})();", null);
     }
 
     /**
@@ -828,7 +877,11 @@ public class TemplateActivity extends Activity
                     currentTitle = view.getTitle() != null ? view.getTitle() : currentTitle;
                 } catch (Exception ignored) {
                 }
-                applyZoom(store.getZoomPercent());
+                if (!store.getFlag("desktopMode", false)) {
+                    applyZoom(store.getZoomPercent());
+                }
+                applyDesktopInputRules();
+                updateUrlLabel();
                 // 1. Cookie banner cleaner
                 if (store.getFlag("cookieFooterBlockEnabled", true)) {
                     view.evaluateJavascript(WebBits.COOKIE_BANNER_REMOVER_JS, null);
@@ -863,6 +916,7 @@ public class TemplateActivity extends Activity
                     currentTitle = view.getTitle() != null ? view.getTitle() : currentTitle;
                 } catch (Exception ignored) {
                 }
+                updateUrlLabel();
             }
 
             @Override

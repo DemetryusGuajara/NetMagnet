@@ -1,13 +1,10 @@
 package com.example
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -23,7 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -34,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.vector.VectorPainter
+import androidx.compose.ui.graphics.painter.toImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,8 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.lifecycleScope
-import com.example.data.model.AccountEntity
 import com.example.data.model.WebAppEntity
 import com.example.generator.apk.ApkGenerator
 import com.example.ui.crop.CropDialog
@@ -62,6 +59,11 @@ import java.net.URL
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        // Honour the language chosen in Settings (System / pt / en / es).
+        super.attachBaseContext(localizedContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -468,12 +470,13 @@ fun GeneratorScreen(
                                     "https://$urlInput"
                                 } else urlInput
 
-                                val finalName = if (nameInput.isBlank()) "WebApp" else nameInput
+                                val finalName = if (nameInput.isBlank()) "App" else nameInput
                                 val editingId = editingAppId
                                 val appId = editingId ?: UUID.randomUUID().toString()
-                                val prevApkPath = editingId?.let { eid ->
-                                    savedApps.firstOrNull { it.id == eid }?.apkPath
+                                val existing = editingId?.let { eid ->
+                                    savedApps.firstOrNull { it.id == eid }
                                 }
+                                val prevApkPath = existing?.apkPath
 
                                 val iconBitmap = getOrGenerateIconBitmap(
                                     context = context,
@@ -483,10 +486,20 @@ fun GeneratorScreen(
                                     isCustom = isCustomFileIcon
                                 )
 
+                                // Reconfiguring keeps everything the user tuned
+                                // inside the app (createdAt, toggles, theme).
                                 val entity = WebAppEntity(
                                     id = appId,
                                     name = finalName,
                                     url = formattedUrl,
+                                    createdAt = existing?.createdAt
+                                        ?: System.currentTimeMillis(),
+                                    desktopMode = existing?.desktopMode ?: false,
+                                    adblockEnabled = existing?.adblockEnabled ?: true,
+                                    cookieFooterBlockEnabled = existing?.cookieFooterBlockEnabled ?: true,
+                                    backgroundPlaybackEnabled = existing?.backgroundPlaybackEnabled ?: false,
+                                    jsEnabled = existing?.jsEnabled ?: true,
+                                    themeMode = existing?.themeMode ?: "SYSTEM",
                                     iconVectorName = selectedVectorName,
                                     iconColorHex = selectedColorHex,
                                     isCustomFileIcon = isCustomFileIcon,
@@ -540,7 +553,6 @@ fun GeneratorScreen(
                             Text(stringResource(R.string.export_apk_button))
                         }
 
-                        // Explanation hint about split-screen
                     }
                 }
             }
@@ -624,7 +636,13 @@ fun GeneratorScreen(
                     onTrash = {
                         scope.launch {
                             val path = app.apkPath
-                            if (path != null) {
+                            if (path == null || !File(path).exists()) {
+                                Toast.makeText(
+                                    context,
+                                    "Nenhum arquivo .apk guardado para este App.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
                                 // Delete ONLY the internal file. Never uninstalls.
                                 withContext(Dispatchers.IO) {
                                     try {
@@ -638,14 +656,6 @@ fun GeneratorScreen(
                                     "Arquivo .apk excluído. O app instalado foi mantido.",
                                     Toast.LENGTH_LONG
                                 ).show()
-                            } else {
-                                // No file left: remove the list entry and its data.
-                                dao.deleteWebApp(app)
-                                dao.deleteAccountsForWebApp(app.id)
-                                dao.deleteBookmarksForWebApp(app.id)
-                                dao.deleteScriptsForWebApp(app.id)
-                                dao.deleteCssForWebApp(app.id)
-                                Toast.makeText(context, "App removido da lista.", Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -671,7 +681,7 @@ fun GeneratorScreen(
         )
     }
 
-    // Modal Icon Catalog (50+ minimalist filled monochromatic icons and 12 pastel colors)
+    // Modal Icon Catalog (60 minimalist icons + 12 pastel colors)
     if (showIconCatalogDialog) {
         IconPickerDialog(
             initialIconName = selectedVectorName,
@@ -688,21 +698,10 @@ fun GeneratorScreen(
 
     // Settings Modal
     if (showSettingsDialog) {
-        val dummyApp = WebAppEntity(id = "global", name = "NetMagnet", url = "")
         SettingsDialog(
-            webApp = dummyApp,
-            accounts = emptyList(),
-            bookmarks = emptyList(),
-            scripts = emptyList(),
-            cssList = emptyList(),
             onDismiss = { showSettingsDialog = false },
-            onUpdateWebApp = {},
-            onClearData = {},
-            onImportScripts = {},
-            onImportCss = {},
-            onImportSiteConfig = { _, _ -> },
             onLanguageSelected = { lang ->
-                Toast.makeText(context, "Idioma: $lang", Toast.LENGTH_SHORT).show()
+                applyLanguage(context, lang)
             }
         )
     }
@@ -844,6 +843,39 @@ fun SavedAppItemCard(
 }
 
 // Helpers
+
+/** Persists the chosen language. Applied on next attachBaseContext. */
+private fun applyLanguage(context: android.content.Context, lang: String) {
+    context.getSharedPreferences("nm_prefs", android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putString("language", lang)
+        .apply()
+    try {
+        context.recreate()
+    } catch (_: Exception) {
+    }
+}
+
+/** Wraps [base] so resources resolve in the language chosen in Settings. */
+fun localizedContext(base: android.content.Context): android.content.Context {
+    val lang = base.getSharedPreferences("nm_prefs", android.content.Context.MODE_PRIVATE)
+        .getString("language", "") ?: ""
+    val tag = when (lang) {
+        "pt" -> "pt-BR"
+        "en" -> "en"
+        "es" -> "es"
+        else -> return base
+    }
+    return try {
+        val locale = java.util.Locale.forLanguageTag(tag)
+        java.util.Locale.setDefault(locale)
+        val cfg = android.content.res.Configuration(base.resources.configuration)
+        cfg.setLocale(locale)
+        base.createConfigurationContext(cfg)
+    } catch (_: Exception) {
+        base
+    }
+}
 private fun getOrGenerateIconBitmap(
     context: android.content.Context,
     iconFile: File?,
@@ -862,7 +894,7 @@ private fun getOrGenerateIconBitmap(
         }
     }
 
-    // Synthesize 512x512 icon from chosen vector & pastel color
+    // Synthesize a 512x512 launcher icon from the chosen pastel color + vector.
     val output = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(output)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -873,13 +905,27 @@ private fun getOrGenerateIconBitmap(
         android.graphics.Color.parseColor("#80D8FF")
     }
 
-    // Rounded background
+    // Rounded background (matches the preview shown in the generator UI).
     paint.color = bgColor
     canvas.drawRoundRect(0f, 0f, 512f, 512f, 110f, 110f, paint)
 
-    // Center circle
-    paint.color = android.graphics.Color.WHITE
-    canvas.drawCircle(256f, 256f, 150f, paint)
+    // Draw the actual selected icon, tinted white, centered.
+    try {
+        val size = androidx.compose.ui.unit.Dp(512f, androidx.compose.ui.unit.Dp.Unspecified)
+        val vector = IconCatalog.getVector(vectorName)
+        val imageVector = androidx.compose.ui.graphics.vector.VectorPainter(vector)
+        // Compose painter -> Android Bitmap via ImageBitmap conversion.
+        val img = imageVector.toImageBitmap(size, androidx.compose.ui.unit.Dp(300f))
+        val androidBmp = img.asAndroidBitmap()
+        val left = (512 - androidBmp.width) / 2f
+        val top = (512 - androidBmp.height) / 2f
+        canvas.drawBitmap(androidBmp, left, top, null)
+    } catch (e: Exception) {
+        // If the vector can't be rasterised, fall back to the white disc so the
+        // icon is never blank.
+        paint.color = android.graphics.Color.WHITE
+        canvas.drawCircle(256f, 256f, 150f, paint)
+    }
 
     return output
 }

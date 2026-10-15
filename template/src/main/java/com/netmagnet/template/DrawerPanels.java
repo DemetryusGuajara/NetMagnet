@@ -124,21 +124,61 @@ public final class DrawerPanels {
         plus.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                PopupMenu menu = new PopupMenu(ctx, plus);
-                menu.getMenu().add("Adicionar página atual");
-                menu.getMenu().add("Gerenciar favoritos");
-                menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+                // Rounded menu (a raw PopupMenu is a square system dialog).
+                final android.app.AlertDialog dlg =
+                        new android.app.AlertDialog.Builder(ctx)
+                                .setView(roundedMenuItem(ctx, "Adicionar página atual",
+                                        new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                a.onAddCurrentPage();
+                                            }
+                                        }))
+                                .setView(roundedMenuItem(ctx, "Gerenciar favoritos",
+                                        new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                a.onManageFavorites();
+                                            }
+                                        }))
+                                .create();
+                dlg.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
                     @Override
-                    public boolean onMenuItemClick(android.view.MenuItem item) {
-                        if (item.getTitle().toString().startsWith("Adicionar")) {
-                            a.onAddCurrentPage();
-                        } else {
-                            a.onManageFavorites();
+                    public void onShow(android.content.DialogInterface dialog) {
+                        android.view.Window w = dlg.getWindow();
+                        if (w != null) {
+                            w.setBackgroundDrawable(
+                                    UiKit.round(UiKit.surface(ctx), 16, ctx));
+                            w.setDimAmount(0.4f);
+                            int[] loc = new int[2];
+                            plus.getLocationOnScreen(loc);
+                            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+                            lp.width = UiKit.dp(ctx, 240);
+                            lp.x = loc[0] - UiKit.dp(ctx, 200);
+                            lp.y = loc[1] - UiKit.dp(ctx, 130);
+                            w.setAttributes(lp);
                         }
-                        return true;
                     }
                 });
-                menu.show();
+                // Each row dismisses the menu then runs its action.
+                View host = dlg.findViewById(android.R.id.content);
+                if (host instanceof LinearLayout) {
+                    final LinearLayout box = (LinearLayout) host;
+                    for (int i = 0; i < box.getChildCount(); i++) {
+                        final View row = box.getChildAt(i);
+                        final Runnable action = (Runnable) row.getTag();
+                        if (action != null) {
+                            row.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    dlg.dismiss();
+                                    action.run();
+                                }
+                            });
+                        }
+                    }
+                }
+                dlg.show();
             }
         });
         bar.addView(plus);
@@ -304,6 +344,19 @@ public final class DrawerPanels {
 
     private interface OnToggle {
         void run();
+    }
+
+    /** One rounded menu row; the action is stored as the view's tag. */
+    private static View roundedMenuItem(final Context ctx, String label, final Runnable action) {
+        TextView t = new TextView(ctx);
+        t.setText(label);
+        t.setTextSize(15);
+        t.setTypeface(android.graphics.Typeface.create(
+                android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL));
+        t.setTextColor(UiKit.text(ctx));
+        t.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 14), UiKit.dp(ctx, 16), UiKit.dp(ctx, 14));
+        t.setTag(action);
+        return t;
     }
 
     private static View actionRow(Context ctx, int iconRes, String label,

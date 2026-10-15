@@ -221,17 +221,21 @@ object ApkGenerator {
             .sign()
     }
 
+    /**
+     * Stable package name per app id.
+     *
+     * It deliberately depends ONLY on [WebAppEntity.id] — never on the display
+     * name — so re-configuring an app from the gear button reuses the same
+     * package and Android offers a real UPDATE (same signature) instead of
+     * installing a second, unrelated app.
+     */
     private fun buildPackageName(app: WebAppEntity): String {
-        var base = app.name.lowercase().replace(Regex("[^a-z0-9]"), "")
-        if (base.isEmpty() || base[0].isDigit()) {
-            base = "app$base"
-        }
-        base = base.take(20)
         val hash = (app.id.hashCode().toLong() and 0xFFFFFFFFL)
             .toString(16)
             .padStart(8, '0')
-            .takeLast(6)
-        return "com.netmagnet.$base$hash"
+        // 4 groups of 6 hex chars keeps it unique and well under the limit.
+        val a = hash
+        return "com.netmagnet.app.${a.take(6)}.${a.drop(6).take(6)}"
     }
 
     private fun densityFor(entryName: String): Int? = when {
@@ -341,21 +345,4 @@ object ApkGenerator {
         context.startActivity(installIntent)
     }
 
-    /**
-     * Shares the APK via Android Sharesheet.
-     */
-    fun shareApk(context: Context, apkFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/vnd.android.package-archive"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, apkFile.name)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(shareIntent, "Compartilhar APK"))
-    }
 }
