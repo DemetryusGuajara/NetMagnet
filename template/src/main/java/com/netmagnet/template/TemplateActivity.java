@@ -216,7 +216,7 @@ public class TemplateActivity extends Activity
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
 
-        android.widget.Button back = UiKit.iconButton(this, "←");
+        android.widget.Button back = UiKit.iconButton(this, IconMap.BACK);
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -225,7 +225,7 @@ public class TemplateActivity extends Activity
         });
         row.addView(back);
 
-        android.widget.Button refresh = UiKit.iconButton(this, "↻");
+        android.widget.Button refresh = UiKit.iconButton(this, IconMap.REFRESH);
         refresh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -234,7 +234,7 @@ public class TemplateActivity extends Activity
         });
         row.addView(refresh);
 
-        android.widget.Button forward = UiKit.iconButton(this, "→");
+        android.widget.Button forward = UiKit.iconButton(this, IconMap.FORWARD);
         forward.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -296,6 +296,13 @@ public class TemplateActivity extends Activity
                 "(function(){try{"
                         + "document.documentElement.style.zoom='" + factor + "';"
                         + "}catch(e){}})();", null);
+    }
+
+    private boolean isDarkTheme() {
+        String mode = store != null ? store.getTheme("SYSTEM") : "SYSTEM";
+        if ("DARK".equals(mode)) return true;
+        if ("LIGHT".equals(mode)) return false;
+        return UiKit.isDark(this);
     }
 
     private void applyTheme(String mode) {
@@ -373,15 +380,15 @@ public class TemplateActivity extends Activity
         removeSettingsOverlay();
         settingsOverlay = new FrameLayout(this);
         settingsOverlay.setBackgroundColor(UiKit.bg(this));
-        settingsOverlay.addView(SettingsScreen.build(this, store, this, new Runnable() {
+        settingsOverlay.addView(SettingsScreen.build(this, store, appName, this, new Runnable() {
             @Override
             public void run() {
-                // toggles changed
+                // toggles changed inside the settings screen
             }
         }), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // Close button (top-right).
-        android.widget.Button close = UiKit.iconButton(this, "✕");
+        android.widget.Button close = UiKit.iconButton(this, IconMap.CLOSE);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 UiKit.dp(this, 48), UiKit.dp(this, 48), Gravity.TOP | Gravity.END);
         clp.setMargins(0, UiKit.dp(this, 20), UiKit.dp(this, 20), 0);
@@ -436,7 +443,7 @@ public class TemplateActivity extends Activity
         bm.accountId = acc.id;
         bm.title = currentTitle.isEmpty() ? url : currentTitle;
         bm.url = url;
-        bm.iconName = UiKit.GLYPHS[0];
+        bm.iconName = "Bookmark";
         bm.colorHex = acc.colorHex;
         bm.orderIndex = store.getBookmarks(acc.id).size();
         store.saveBookmark(bm);
@@ -487,6 +494,7 @@ public class TemplateActivity extends Activity
             webView.getSettings().setJavaScriptEnabled(!cur);
         } else if ("forceDarkEnabled".equals(key)) {
             applyForceDark();
+            webView.reload();
         } else if ("thirdPartyCookiesBlocked".equals(key)) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !cur);
         }
@@ -509,6 +517,28 @@ public class TemplateActivity extends Activity
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception ignored) {
         }
+    }
+
+    @Override
+    public void onShare() {
+        String url = currentUrl.isEmpty() ? startUrl : currentUrl;
+        String title = currentTitle.isEmpty() ? appName : currentTitle;
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, title);
+            send.putExtra(Intent.EXTRA_TEXT, title + "\n" + url);
+            startActivity(Intent.createChooser(send, "Compartilhar"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public void onCopyLink() {
+        String url = currentUrl.isEmpty() ? startUrl : currentUrl;
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("url", url));
+        Toast.makeText(this, "Link copiado!", Toast.LENGTH_SHORT).show();
     }
 
     @Override
@@ -555,28 +585,11 @@ public class TemplateActivity extends Activity
         }
     }
 
-    @Override
-    public void pickJsonFile(ManageDialogs.UriHandler handler) {
-        pendingJsonHandler = handler;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        try {
-            startActivityForResult(intent, IMPORT_JSON_REQUEST);
-        } catch (ActivityNotFoundException e) {
-            pendingJsonHandler = null;
-        }
+    public void pickJsonFileUnused(ManageDialogs.UriHandler handler) {
+        return;
     }
 
-    @Override
-    public void pickTextFile(ManageDialogs.UriHandler handler) {
-        pickJsonFile(handler);
-    }
 
-    @Override
-    public void exportJson(Uri uri) {
-        // Not used by the current export flow (exports go to Downloads).
-    }
 
     // ===== config =====
 
@@ -632,14 +645,52 @@ public class TemplateActivity extends Activity
         }
     }
 
-    /** Native Chromium FORCE_DARK (API 29+). */
+    /**
+     * Native Chromium FORCE_DARK — the same mechanism behind
+     * chrome://flags/#enable-force-dark. Only paints pages that have NO
+     * dark support of their own; sites that already adapt to the system
+     * theme are left untouched. Never uses injected CSS.
+     */
     private void applyForceDark() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
         try {
+            WebSettings s = webView.getSettings();
             if (store.getForceDark()) {
-                webView.getSettings().setForceDark(WebSettings.FORCE_DARK_ON);
+                s.setForceDark(WebSettings.FORCE_DARK_ON);
+                // Chromium's refined darkening (API 33+), invoked reflectively
+                // so older API levels simply use the default heuristic.
+                invokeIfPresent(s, "setForceDarkAlgorithmSupportsDarken", 2);
+                invokeIfPresent(s, "setAlgorithmicDarkeningAllowed", false);
             } else {
-                webView.getSettings().setForceDark(WebSettings.FORCE_DARK_OFF);
+                s.setForceDark(WebSettings.FORCE_DARK_OFF);
+                invokeIfPresent(s, "setAlgorithmicDarkeningAllowed", false);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Calls an optional WebSettings method (API 33+) without hard-linking it. */
+    private void invokeIfPresent(Object target, String method, Object arg) {
+        try {
+            java.lang.reflect.Method m = null;
+            for (java.lang.reflect.Method c : target.getClass().getMethods()) {
+                if (c.getName().equals(method) && c.getParameterTypes().length == 1
+                        && c.getParameterTypes()[0] == int.class) {
+                    m = c;
+                    break;
+                }
+                if (c.getName().equals(method) && c.getParameterTypes().length == 1
+                        && c.getParameterTypes()[0] == boolean.class) {
+                    m = c;
+                    break;
+                }
+            }
+            if (m != null) {
+                if (m.getParameterTypes()[0] == int.class) {
+                    m.invoke(target, (Integer) arg);
+                } else {
+                    m.invoke(target, (Boolean) arg);
+                }
             }
         } catch (Exception ignored) {
         }

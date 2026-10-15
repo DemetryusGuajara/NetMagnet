@@ -29,6 +29,14 @@
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <!-- Invisible helper: opens the system file picker for Backup export/import -->
+        <activity
+            android:name="com.netmagnet.template.ImportHelper"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name="com.netmagnet.template.TemplateActivity"
             android:exported="true"

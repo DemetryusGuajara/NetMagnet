@@ -1,123 +1,169 @@
 package com.netmagnet.template;
 
 import android.app.Activity;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Typeface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Environment;
-import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.List;
 
 /**
- * Full settings SCREEN (not a modal) opened from the right drawer gear.
- * No tabs — sections stacked vertically in this order:
- *   Idioma -> Tema -> Backup (Scripts/CSS/Site/App) -> Sobre -> Privacidade.
- * Mirrors the hub's unified settings, adapted to the standalone wrapper.
+ * Full settings SCREEN opened from the right drawer gear.
+ * No tabs — sections stacked vertically in this exact order:
+ *   Idioma -> Tema -> Backup (Scripts / CSS / Site / App) -> Sobre -> Privacidade.
  */
 public final class SettingsScreen {
 
     private SettingsScreen() {
     }
 
+    private static final String REPO = "https://github.com/DemetryusGuajara/NetMagnet";
+
     public static View build(final Activity act, final DataStore store,
+                             final String appName,
                              final ManageDialogs.SettingsHost host,
                              final Runnable onChanged) {
         final Context ctx = act;
         ScrollView root = new ScrollView(ctx);
         root.setBackgroundColor(UiKit.bg(ctx));
         root.setFillViewport(true);
+        root.setClipToPadding(false);
 
         LinearLayout col = UiKit.col(ctx);
         int pad = UiKit.dp(ctx, 24);
-        col.setPadding(pad, pad, pad, UiKit.dp(ctx, 48));
+        col.setPadding(pad, pad + UiKit.dp(ctx, 12), pad, UiKit.dp(ctx, 56));
 
-        // Title
         TextView title = UiKit.title(ctx, "Configurações");
-        title.setPadding(0, 0, 0, UiKit.dp(ctx, 20));
         col.addView(title);
 
-        // ===== Idioma =====
+        // ===== a) Idioma =====
         col.addView(sectionLabel(ctx, "Idioma"));
-        col.addView(sectionCard(ctx, languageRow(ctx, store, act)));
-        col.addView(UiKit.divider(ctx));
+        LinearLayout langCard = sectionCard(ctx);
+        String[] langs = {"Sistema", "Português (Brasil)", "English", "Español"};
+        String[] codes = {"system", "pt", "en", "es"};
+        for (int i = 0; i < langs.length; i++) {
+            final String code = codes[i];
+            final LinearLayout row = UiKit.row(ctx);
+            row.setPadding(0, UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 12));
+            final ImageView check = UiKit.icon(ctx, IconMap.CHECK, UiKit.accent(ctx), 20);
+            check.setVisibility(code.equals(store.getLanguage()) ? View.VISIBLE : View.INVISIBLE);
+            row.addView(check, new LinearLayout.LayoutParams(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24)));
+            TextView t = new TextView(ctx);
+            t.setText(langs[i]);
+            t.setTextSize(16);
+            t.setTypeface(serif());
+            t.setTextColor(UiKit.text(ctx));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            tp.setMarginStart(UiKit.dp(ctx, 14));
+            t.setLayoutParams(tp);
+            row.addView(t);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    store.setLanguage(code);
+                    act.recreate();
+                }
+            });
+            langCard.addView(row);
+        }
+        col.addView(langCard);
 
-        // ===== Tema =====
+        // ===== b) Tema (app UI only, never touches pages) =====
         col.addView(sectionLabel(ctx, "Tema"));
-        LinearLayout themeCard = sectionCard(ctx, null);
-        themeCard.addView(themeOption(ctx, store, act, "Sistema", "SYSTEM"));
-        themeCard.addView(themeOption(ctx, store, act, "Claro", "LIGHT"));
-        themeCard.addView(themeOption(ctx, store, act, "Escuro", "DARK"));
+        LinearLayout themeCard = sectionCard(ctx);
+        final String[] modes = {"SYSTEM", "LIGHT", "DARK"};
+        final String[] modeLabels = {"Sistema", "Claro", "Escuro"};
+        for (int i = 0; i < modes.length; i++) {
+            final String mode = modes[i];
+            LinearLayout row = UiKit.row(ctx);
+            row.setPadding(0, UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 12));
+            final ImageView check = UiKit.icon(ctx, IconMap.CHECK, UiKit.accent(ctx), 20);
+            check.setVisibility(mode.equals(store.getTheme("SYSTEM"))
+                    ? View.VISIBLE : View.INVISIBLE);
+            row.addView(check, new LinearLayout.LayoutParams(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24)));
+            TextView t = new TextView(ctx);
+            t.setText(modeLabels[i]);
+            t.setTextSize(16);
+            t.setTypeface(serif());
+            t.setTextColor(UiKit.text(ctx));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            tp.setMarginStart(UiKit.dp(ctx, 14));
+            t.setLayoutParams(tp);
+            row.addView(t);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    store.setTheme(mode);
+                    act.recreate();
+                }
+            });
+            themeCard.addView(row);
+        }
         col.addView(themeCard);
-        col.addView(UiKit.divider(ctx));
 
-        // ===== Backup =====
+        // ===== c) Backup (4 categories, each Export + Import via SAF) =====
         col.addView(sectionLabel(ctx, "Backup"));
-        col.addView(sectionCard(ctx, backupCategory(ctx, "Scripts", "Exportar",
-                store.getScripts().size(), new BackupAction() {
+        col.addView(backupRow(ctx, "Scripts", store.getScripts().size(),
+                new Runnable() {
                     @Override
-                    public void run() {
-                        host.pickJsonFile(new ManageDialogs.UriHandler() {
-                            @Override
-                            public void onUri(Uri uri) {
-                                host.exportJson(uri);
-                            }
-                        });
-                        exportScripts(act, store, host);
-                    }
-                }, null)));
-        col.addView(sectionCard(ctx, backupCategory(ctx, "CSS", "Exportar",
-                store.getCss().size(), new BackupAction() {
+                    public void run() { exportScripts(act, store, host); }
+                }, new Runnable() {
                     @Override
-                    public void run() {
-                        exportCss(act, store, host);
-                    }
-                }, null)));
-        col.addView(sectionCard(ctx, backupCategory(ctx, "Configurações do site", "Exportar",
-                -1, new BackupAction() {
+                    public void run() { importScripts(act, store, onChanged); }
+                }));
+        col.addView(backupRow(ctx, "CSS", store.getCss().size(),
+                new Runnable() {
                     @Override
-                    public void run() {
-                        exportSite(act, store, host);
-                    }
-                }, new BackupAction() {
+                    public void run() { exportCss(act, store, host); }
+                }, new Runnable() {
                     @Override
-                    public void run() {
-                        importSite(act, store, host, onChanged);
-                    }
-                })));
-        col.addView(sectionCard(ctx, backupCategory(ctx, "Configurações do app", "Exportar",
-                -1, new BackupAction() {
+                    public void run() { importCss(act, store, onChanged); }
+                }));
+        col.addView(backupRow(ctx, "Configurações do site",
+                store.getActiveAccount() != null
+                        ? store.getBookmarks(store.getActiveAccount().id).size() : 0,
+                new Runnable() {
                     @Override
-                    public void run() {
-                        exportAppConfig(act, store, host);
-                    }
-                }, null)));
-        col.addView(UiKit.divider(ctx));
+                    public void run() { exportSite(act, store, host); }
+                }, new Runnable() {
+                    @Override
+                    public void run() { importSite(act, store, onChanged); }
+                }));
+        col.addView(backupRow(ctx, "Configurações do App", -1,
+                new Runnable() {
+                    @Override
+                    public void run() { exportAppConfig(act, store, host); }
+                }, new Runnable() {
+                    @Override
+                    public void run() { importAppConfig(act, store, onChanged); }
+                }));
 
-        // ===== Sobre =====
+        // ===== d) Sobre =====
         col.addView(sectionLabel(ctx, "Sobre"));
-        col.addView(sectionCard(ctx, aboutRow(ctx, store)));
-        col.addView(UiKit.divider(ctx));
+        col.addView(aboutCard(ctx, store, appName));
 
-        // ===== Privacidade =====
+        // ===== e) Privacidade =====
         col.addView(sectionLabel(ctx, "Privacidade"));
-        LinearLayout privacyCard = sectionCard(ctx, null);
-        privacyCard.addView(toggleRow(ctx, "⛨", "Bloquear anúncios",
+        LinearLayout priv = sectionCard(ctx);
+        priv.addView(toggleRow(ctx, IconMap.SHIELD, "Bloquear anúncios",
                 store.getFlag("adblockEnabled", true), new Runnable() {
                     @Override
                     public void run() {
@@ -125,7 +171,7 @@ public final class SettingsScreen {
                         onChanged.run();
                     }
                 }));
-        privacyCard.addView(toggleRow(ctx, "◑", "Bloquear cookies de terceiros",
+        priv.addView(toggleRow(ctx, IconMap.COOKIE, "Bloquear cookies de terceiros",
                 store.getFlag("thirdPartyCookiesBlocked", true), new Runnable() {
                     @Override
                     public void run() {
@@ -134,7 +180,7 @@ public final class SettingsScreen {
                         onChanged.run();
                     }
                 }));
-        privacyCard.addView(toggleRow(ctx, "▤", "Bloquear avisos de cookies",
+        priv.addView(toggleRow(ctx, IconMap.LOCK, "Bloquear avisos de cookies",
                 store.getFlag("cookieFooterBlockEnabled", true), new Runnable() {
                     @Override
                     public void run() {
@@ -143,350 +189,354 @@ public final class SettingsScreen {
                         onChanged.run();
                     }
                 }));
+        priv.addView(toggleRow(ctx, IconMap.DOWNLOAD, "Reprodução em 2º plano",
+                store.getFlag("backgroundPlaybackEnabled", false), new Runnable() {
+                    @Override
+                    public void run() {
+                        store.setFlag("backgroundPlaybackEnabled",
+                                !store.getFlag("backgroundPlaybackEnabled", false));
+                        onChanged.run();
+                    }
+                }));
+        priv.addView(toggleRow(ctx, IconMap.CODE, "Ativar JavaScript",
+                store.getFlag("jsEnabled", true), new Runnable() {
+                    @Override
+                    public void run() {
+                        store.setFlag("jsEnabled", !store.getFlag("jsEnabled", true));
+                        onChanged.run();
+                    }
+                }));
+        priv.addView(toggleRow(ctx, IconMap.ZOOM, "Ativar pinch to zoom",
+                store.getFlag("pinchZoomEnabled", true), new Runnable() {
+                    @Override
+                    public void run() {
+                        store.setFlag("pinchZoomEnabled",
+                                !store.getFlag("pinchZoomEnabled", true));
+                        onChanged.run();
+                    }
+                }));
+        priv.addView(toggleRow(ctx, IconMap.DESKTOP, "Modo desktop",
+                store.getFlag("desktopMode", false), new Runnable() {
+                    @Override
+                    public void run() {
+                        store.setFlag("desktopMode", !store.getFlag("desktopMode", false));
+                        onChanged.run();
+                    }
+                }));
+        priv.addView(toggleRow(ctx, IconMap.DARKMODE, "Forçar modo escuro na página",
+                store.getForceDark(), new Runnable() {
+                    @Override
+                    public void run() {
+                        store.setForceDark(!store.getForceDark());
+                        onChanged.run();
+                    }
+                }));
         Button clear = UiKit.outlineButton(ctx, "Limpar dados de navegação");
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(0, UiKit.dp(ctx, 12), 0, 0);
+        clear.setLayoutParams(clp);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.clearWebData();
-                Toast.makeText(ctx, "Cache e cookies apagados.", Toast.LENGTH_SHORT).show();
+                ToastMsg.show(act, "Cache e cookies apagados.");
             }
         });
-        privacyCard.addView(clear);
-        col.addView(privacyCard);
+        priv.addView(clear);
+        col.addView(priv);
 
         root.addView(col);
         return root;
     }
 
-    // ---- helpers ----
+    // ---- small helpers ----
+
+    static android.graphics.Typeface serif() {
+        return android.graphics.Typeface.create(android.graphics.Typeface.SERIF,
+                android.graphics.Typeface.NORMAL);
+    }
+
+    private static final class ToastMsg {
+        static void show(Context ctx, String m) {
+            android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
 
     private static TextView sectionLabel(Context ctx, String text) {
         TextView t = UiKit.label(ctx, text);
-        t.setPadding(0, UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 8));
+        t.setPadding(0, UiKit.dp(ctx, 20), 0, UiKit.dp(ctx, 8));
         return t;
     }
 
-    private static LinearLayout sectionCard(Context ctx, View firstChild) {
+    private static LinearLayout sectionCard(Context ctx) {
         LinearLayout card = UiKit.col(ctx);
         card.setBackground(UiKit.round(UiKit.surface(ctx), 18, ctx));
-        card.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 14), UiKit.dp(ctx, 18), UiKit.dp(ctx, 14));
+        card.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 8), UiKit.dp(ctx, 18), UiKit.dp(ctx, 8));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        p.setMargins(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 8));
+        p.setMargins(0, 0, 0, UiKit.dp(ctx, 4));
         card.setLayoutParams(p);
-        if (firstChild != null) card.addView(firstChild);
         return card;
     }
 
-    private static View languageRow(Context ctx, DataStore store, final Activity act) {
-        LinearLayout col = UiKit.col(ctx);
-        String[] labels = {"Sistema", "Português", "English", "Español"};
-        String[] codes = {"system", "pt", "en", "es"};
-        for (int i = 0; i < labels.length; i++) {
-            final String label = labels[i];
-            final String code = codes[i];
-            LinearLayout row = UiKit.row(ctx);
-            row.setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 10));
-            TextView t = new TextView(ctx);
-            t.setText(label);
-            t.setTextSize(16);
-            t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
-            t.setTextColor(UiKit.text(ctx));
-            row.addView(t, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            col.addView(row);
-        }
-        return col;
-    }
+    private static View backupRow(Context ctx, String label, int count,
+                                   final Runnable onExport, final Runnable onImport) {
+        LinearLayout card = UiKit.col(ctx);
+        card.setBackground(UiKit.round(UiKit.surface(ctx), 18, ctx));
+        card.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 14), UiKit.dp(ctx, 18), UiKit.dp(ctx, 14));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.setMargins(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4));
+        card.setLayoutParams(cp);
 
-    private static View themeOption(Context ctx, DataStore store, final Activity act,
-                                    String label, final String mode) {
-        LinearLayout row = UiKit.row(ctx);
-        row.setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 10));
-        final TextView check = new TextView(ctx);
-        check.setText("●");
-        check.setTextSize(16);
         TextView t = new TextView(ctx);
-        t.setText(label);
+        t.setText(count >= 0 ? label + "  (" + count + ")" : label);
         t.setTextSize(16);
-        t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+        t.setTypeface(serif());
         t.setTextColor(UiKit.text(ctx));
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tp.setMarginStart(UiKit.dp(ctx, 14));
-        t.setLayoutParams(tp);
-        row.addView(check);
-        row.addView(t);
-        final String current = store.getTheme("SYSTEM");
-        check.setVisibility(mode.equals(current) ? View.VISIBLE : View.INVISIBLE);
-        check.setTextColor(UiKit.accent(ctx));
-        row.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                store.setTheme(mode);
-                act.recreate();
-            }
-        });
-        return row;
-    }
+        card.addView(t);
 
-    private interface BackupAction {
-        void run();
-    }
-
-    private static View backupCategory(Context ctx, String label, String exportLabel,
-                                       int count, final BackupAction onExport,
-                                       final BackupAction onImport) {
-        LinearLayout row = UiKit.row(ctx);
-        row.setPadding(0, UiKit.dp(ctx, 6), 0, UiKit.dp(ctx, 6));
-        LinearLayout mid = UiKit.col(ctx);
-        mid.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView t = new TextView(ctx);
-        t.setText(count >= 0 ? label + " (" + count + ")" : label);
-        t.setTextSize(16);
-        t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
-        t.setTextColor(UiKit.text(ctx));
-        mid.addView(t);
-        row.addView(mid);
+        LinearLayout actions = UiKit.row(ctx);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ap.setMargins(0, UiKit.dp(ctx, 10), 0, 0);
+        actions.setLayoutParams(ap);
         Button exp = UiKit.outlineButton(ctx, "Exportar");
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ep.setMarginEnd(UiKit.dp(ctx, 8));
+        exp.setLayoutParams(ep);
         exp.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { if (onExport != null) onExport.run(); }
+            public void onClick(View v) { onExport.run(); }
         });
-        row.addView(exp);
-        if (onImport != null) {
-            Button imp = UiKit.outlineButton(ctx, "Importar");
-            imp.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) { onImport.run(); }
-            });
-            row.addView(imp);
-        }
-        return row;
+        actions.addView(exp);
+        Button imp = UiKit.outlineButton(ctx, "Importar");
+        imp.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { onImport.run(); }
+        });
+        actions.addView(imp);
+        card.addView(actions);
+        return card;
     }
 
-    private static View toggleRow(Context ctx, String glyph, String label,
+    private static View toggleRow(Context ctx, int iconRes, String label,
                                    boolean checked, final Runnable onToggle) {
         LinearLayout row = UiKit.row(ctx);
-        row.setPadding(0, UiKit.dp(ctx, 8), 0, UiKit.dp(ctx, 8));
+        row.setPadding(0, UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 12));
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { onToggle.run(); }
         });
-        TextView icon = new TextView(ctx);
-        icon.setText(glyph);
-        icon.setTextSize(18);
-        icon.setGravity(Gravity.CENTER);
-        icon.setTextColor(checked ? UiKit.accent(ctx) : UiKit.text3(ctx));
-        row.addView(icon, new LinearLayout.LayoutParams(UiKit.dp(ctx, 26), UiKit.dp(ctx, 26)));
+        row.addView(UiKit.icon(ctx, iconRes,
+                checked ? UiKit.accent(ctx) : UiKit.text3(ctx), 22));
         TextView t = new TextView(ctx);
         t.setText(label);
         t.setTextSize(16);
-        t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
+        t.setTypeface(serif());
         t.setTextColor(UiKit.text(ctx));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        p.setMarginStart(UiKit.dp(ctx, 14));
+        p.setMarginStart(UiKit.dp(ctx, 16));
         t.setLayoutParams(p);
         row.addView(t);
-        FrameLayout track = new android.widget.FrameLayout(ctx);
-        track.setBackground(UiKit.round(
-                checked ? UiKit.accent(ctx) : UiKit.hairline(ctx), 12, ctx));
-        int tw = UiKit.dp(ctx, 44), th = UiKit.dp(ctx, 24);
-        track.setLayoutParams(new LinearLayout.LayoutParams(tw, th));
-        View knob = new View(ctx);
-        knob.setBackground(UiKit.circle(UiKit.isDark(ctx) ? 0xFFFAFAF8 : 0xFFFFFFFF));
-        int ks = UiKit.dp(ctx, 18), mh = UiKit.dp(ctx, 3);
-        android.widget.FrameLayout.LayoutParams kp =
-                new android.widget.FrameLayout.LayoutParams(ks, ks);
-        kp.setMargins(checked ? tw - ks - mh * 2 : mh * 2, mh, 0, 0);
-        track.addView(knob, kp);
-        row.addView(track);
+        row.addView(SwitchKit.make(ctx, checked));
         return row;
     }
 
-    private static View aboutRow(Context ctx, DataStore store) {
-        LinearLayout col = UiKit.col(ctx);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView icon = new TextView(ctx);
-        icon.setText("◈");
-        icon.setTextSize(40);
-        icon.setGravity(Gravity.CENTER);
-        icon.setTextColor(UiKit.accent(ctx));
-        col.addView(icon);
-        TextView name = UiKit.title(ctx, "NetMagnet");
+    private static View aboutCard(Context ctx, DataStore store, String appName) {
+        LinearLayout card = UiKit.col(ctx);
+        card.setBackground(UiKit.round(UiKit.surface(ctx), 18, ctx));
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24), UiKit.dp(ctx, 24), UiKit.dp(ctx, 24));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.setMargins(0, 0, 0, UiKit.dp(ctx, 4));
+        card.setLayoutParams(cp);
+
+        // The icon the user chose for THIS app (square, rounded).
+        Bitmap chosen = chosenIcon(ctx);
+        ImageView icon = new ImageView(ctx);
+        if (chosen != null) {
+            icon.setImageBitmap(chosen);
+        } else {
+            icon.setImageResource(R.drawable.nm_android);
+            icon.setColorFilter(UiKit.bg(ctx), android.graphics.PorterDuff.Mode.SRC_IN);
+        }
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int is = UiKit.dp(ctx, 84);
+        FrameLayout holder = new FrameLayout(ctx);
+        holder.setBackground(UiKit.round(UiKit.accent(ctx), 22, ctx));
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(is + UiKit.dp(ctx, 12),
+                is + UiKit.dp(ctx, 12));
+        holder.setLayoutParams(hp);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(is, is, Gravity.CENTER);
+        icon.setLayoutParams(ip);
+        holder.addView(icon);
+        card.addView(holder);
+
+        TextView name = UiKit.title(ctx, appName);
         name.setGravity(Gravity.CENTER);
-        col.addView(name);
-        TextView ver = UiKit.body(ctx, "Isolated WebApps & APK Generator");
-        ver.setGravity(Gravity.CENTER);
-        col.addView(ver);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        np.setMargins(0, UiKit.dp(ctx, 16), 0, UiKit.dp(ctx, 4));
+        name.setLayoutParams(np);
+        card.addView(name);
+
+        TextView by = UiKit.body(ctx, "por NetMagnet");
+        by.setGravity(Gravity.CENTER);
+        card.addView(by);
+
+        TextView version = UiKit.body(ctx, "Versão " + versionName(ctx));
+        version.setGravity(Gravity.CENTER);
+        card.addView(version);
+
         Button gh = UiKit.outlineButton(ctx, "GitHub");
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        gp.setMargins(0, UiKit.dp(ctx, 18), 0, 0);
+        gh.setLayoutParams(gp);
         gh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 try {
-                    Intent i = new Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/DemetryusGuajara/NetMagnet"));
-                    ctx.startActivity(i);
+                    ctx.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO)));
                 } catch (Exception ignored) {
                 }
             }
         });
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        gp.setMargins(0, UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 12));
-        gh.setLayoutParams(gp);
-        col.addView(gh);
-        return col;
+        card.addView(gh);
+        return card;
     }
 
-    // ---- export/import helpers ----
+    private static Bitmap chosenIcon(Context ctx) {
+        try {
+            String[] icons = ctx.getAssets().list("");
+            if (icons != null) {
+                for (String n : icons) {
+                    if (n.endsWith(".png")) {
+                        InputStream in = ctx.getAssets().open(n);
+                        Bitmap b = BitmapFactory.decodeStream(in);
+                        in.close();
+                        if (b != null) return b;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static String versionName(Context ctx) {
+        try {
+            return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "1.0";
+        }
+    }
+
+    // ---- export / import: always through the system file picker ----
+
+    private static void exportJson(final Activity act, final String name, final String body) {
+        try {
+            act.startActivity(new Intent(act, ImportHelper.class)
+                    .putExtra(ImportHelper.MODE, "export")
+                    .putExtra(ImportHelper.NAME, name)
+                    .putExtra(ImportHelper.BODY, body));
+        } catch (Exception e) {
+            ToastMsg.show(act, "Erro ao exportar.");
+        }
+    }
+
+    private static void importJson(final Activity act, final String kind) {
+        try {
+            act.startActivity(new Intent(act, ImportHelper.class)
+                    .putExtra(ImportHelper.MODE, "import")
+                    .putExtra(ImportHelper.KIND, kind));
+        } catch (Exception e) {
+            ToastMsg.show(act, "Erro ao importar.");
+        }
+    }
 
     private static void exportScripts(final Activity act, final DataStore store,
                                       final ManageDialogs.SettingsHost host) {
-        // Exports JSON via SAF.
         try {
-            org.json.JSONArray arr = new org.json.JSONArray();
+            JSONArray arr = new JSONArray();
             for (Models.Userscript s : store.getScripts()) {
-                org.json.JSONObject o = new org.json.JSONObject();
-                o.put("id", s.id); o.put("name", s.name);
-                o.put("code", s.code); o.put("enabled", s.enabled);
+                JSONObject o = new JSONObject();
+                o.put("id", s.id);
+                o.put("name", s.name);
+                o.put("code", s.code);
+                o.put("enabled", s.enabled);
                 arr.put(o);
             }
-            exportJsonViaSaf(act, "netmagnet-scripts.json", arr.toString(2), host);
+            JSONObject root = new JSONObject();
+            root.put("kind", "scripts");
+            root.put("scripts", arr);
+            exportJson(act, "netmagnet-scripts.json", root.toString(2));
         } catch (Exception e) {
-            Toast.makeText(act, "Erro ao exportar scripts.", Toast.LENGTH_SHORT).show();
+            ToastMsg.show(act, "Erro ao exportar.");
         }
     }
 
     private static void exportCss(final Activity act, final DataStore store,
                                   final ManageDialogs.SettingsHost host) {
         try {
-            org.json.JSONArray arr = new org.json.JSONArray();
+            JSONArray arr = new JSONArray();
             for (Models.CssRule c : store.getCss()) {
-                org.json.JSONObject o = new org.json.JSONObject();
-                o.put("id", c.id); o.put("name", c.name);
-                o.put("code", c.code); o.put("enabled", c.enabled);
+                JSONObject o = new JSONObject();
+                o.put("id", c.id);
+                o.put("name", c.name);
+                o.put("code", c.code);
+                o.put("enabled", c.enabled);
                 arr.put(o);
             }
-            exportJsonViaSaf(act, "netmagnet-css.json", arr.toString(2), host);
+            JSONObject root = new JSONObject();
+            root.put("kind", "css");
+            root.put("css", arr);
+            exportJson(act, "netmagnet-css.json", root.toString(2));
         } catch (Exception e) {
-            Toast.makeText(act, "Erro ao exportar CSS.", Toast.LENGTH_SHORT).show();
+            ToastMsg.show(act, "Erro ao exportar.");
         }
     }
 
     private static void exportSite(final Activity act, final DataStore store,
                                    final ManageDialogs.SettingsHost host) {
         try {
-            JSONObject o = new JSONObject();
-            org.json.JSONArray accounts = new org.json.JSONArray();
-            Models.Account active = store.getActiveAccount();
-            for (Models.Account a : store.getAccounts()) {
-                org.json.JSONObject ao = new org.json.JSONObject();
-                ao.put("id", a.id); ao.put("name", a.name);
-                ao.put("icon", a.iconName); ao.put("color", a.colorHex);
-                ao.put("active", a.id.equals(active != null ? active.id : ""));
-                accounts.put(ao);
-            }
-            o.put("accounts", accounts);
-            org.json.JSONArray bookmarks = new org.json.JSONArray();
-            if (active != null) {
-                for (Models.Bookmark b : store.getBookmarks(active.id)) {
-                    org.json.JSONObject bo = new org.json.JSONObject();
-                    bo.put("id", b.id); bo.put("title", b.title);
-                    bo.put("url", b.url); bo.put("icon", b.iconName);
-                    bo.put("color", b.colorHex); bo.put("order", b.orderIndex);
-                    bookmarks.put(bo);
-                }
-            }
-            o.put("bookmarks", bookmarks);
-            exportJsonViaSaf(act, "netmagnet-site.json", o.toString(2), host);
+            exportJson(act, "netmagnet-site.json", store.exportSiteConfig().toString(2));
         } catch (Exception e) {
-            Toast.makeText(act, "Erro ao exportar site.", Toast.LENGTH_SHORT).show();
+            ToastMsg.show(act, "Erro ao exportar.");
         }
     }
 
     private static void exportAppConfig(final Activity act, final DataStore store,
                                         final ManageDialogs.SettingsHost host) {
         try {
-            JSONObject o = store.exportAll();
-            exportJsonViaSaf(act, "netmagnet-config.json", o.toString(2), host);
+            exportJson(act, "netmagnet-config.json", store.exportAll().toString(2));
         } catch (Exception e) {
-            Toast.makeText(act, "Erro ao exportar config.", Toast.LENGTH_SHORT).show();
+            ToastMsg.show(act, "Erro ao exportar.");
         }
+    }
+
+    private static void importScripts(final Activity act, final DataStore store,
+                                      final Runnable onChanged) {
+        importJson(act, "scripts");
+    }
+
+    private static void importCss(final Activity act, final DataStore store,
+                                  final Runnable onChanged) {
+        importJson(act, "css");
     }
 
     private static void importSite(final Activity act, final DataStore store,
-                                   final ManageDialogs.SettingsHost host,
                                    final Runnable onChanged) {
-        host.pickJsonFile(new ManageDialogs.UriHandler() {
-            @Override
-            public void onUri(Uri uri) {
-                try {
-                    InputStream in = act.getContentResolver().openInputStream(uri);
-                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                    in.close();
-                    JSONObject o = new JSONObject(bos.toString("UTF-8"));
-                    // Import accounts + bookmarks
-                    if (o.has("accounts")) {
-                        List<Models.Account> accs = store.getAccounts();
-                        for (int i = 0; i < o.getJSONArray("accounts").length(); i++) {
-                            Models.Account a = Models.Account.fromJson(
-                                    o.getJSONArray("accounts").getJSONObject(i));
-                            accs.add(a);
-                        }
-                        store.saveAccounts(accs);
-                    }
-                    if (o.has("bookmarks") && store.getActiveAccount() != null) {
-                        for (int i = 0; i < o.getJSONArray("bookmarks").length(); i++) {
-                            Models.Bookmark b = Models.Bookmark.fromJson(
-                                    o.getJSONArray("bookmarks").getJSONObject(i));
-                            b.accountId = store.getActiveAccount().id;
-                            store.saveBookmark(b);
-                        }
-                    }
-                    Toast.makeText(act, "Importado!", Toast.LENGTH_SHORT).show();
-                    onChanged.run();
-                } catch (Exception e) {
-                    Toast.makeText(act, "Falha ao importar.", Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
+        importJson(act, "site");
     }
 
-    private static void exportJsonViaSaf(Activity act, String filename, String json,
-                                         ManageDialogs.SettingsHost host) {
-        try {
-            // Copy to Downloads/NetMagnet AND offer SAF.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS + "/NetMagnet");
-                Uri uri = act.getContentResolver().insert(
-                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                if (uri != null) {
-                    java.io.OutputStream out = act.getContentResolver().openOutputStream(uri);
-                    if (out != null) {
-                        out.write(json.getBytes("UTF-8"));
-                        out.close();
-                        Toast.makeText(act, "Salvo em Downloads/NetMagnet/", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                }
-            }
-            // Clipboard fallback
-            android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                    act.getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("backup", json));
-            Toast.makeText(act, "Copiado para a área de transferência.", Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            Toast.makeText(act, "Erro ao salvar.", Toast.LENGTH_SHORT).show();
-        }
+    private static void importAppConfig(final Activity act, final DataStore store,
+                                        final Runnable onChanged) {
+        importJson(act, "config");
     }
 }

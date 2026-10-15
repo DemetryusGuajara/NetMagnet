@@ -112,22 +112,8 @@ public final class WebBits {
                     + "};"
                     + "})();";
 
-    // ===== Hub AdBlocker.getForceDarkCss (exact) =====
-    public static String forceDarkCss() {
-        return "(function() {"
-                + "var id = 'netmagnet_dark_override';"
-                + "var existing = document.getElementById(id);"
-                + "if (existing) return;"
-                + "var style = document.createElement('style');"
-                + "style.id = id;"
-                + "style.textContent = 'html, body {background-color: #121212 !important; color: #E0E0E0 !important;}'"
-                + "+ 'p, span, h1, h2, h3, h4, h5, h6, li, label, strong, b, em {color: #E0E0E0 !important;}'"
-                + "+ 'a {color: #80D8FF !important;}'"
-                + "+ 'input, textarea, select {background-color: #1E1E1E !important; color: #FFFFFF !important; border-color: #444 !important;}'"
-                + "+ 'div:not([class*=\"button\"]):not([class*=\"btn\"]), section, article, nav, header, footer {background-color: #121212 !important;}';"
-                + "(document.head || document.documentElement).appendChild(style);"
-                + "})();";
-    }
+    // NOTE: force-dark is handled natively via WebSettings.setForceDark
+    // (Chromium's own darkening). No injected CSS.
 
     // ===== Hub ReaderModeExtractor.EXTRACTOR_JS (exact) =====
     public static final String READER_EXTRACTOR_JS =

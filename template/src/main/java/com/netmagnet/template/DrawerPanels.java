@@ -6,22 +6,20 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.List;
 
 /**
  * Left drawer (favorites + account switcher) and right drawer (quick
- * settings + tools), mirroring the hub's LeftDrawerContent /
- * RightDrawerContent. Content is rebuilt from the DataStore every time a
- * drawer opens, so it is always fresh.
+ * controls + tools). Content is rebuilt from the DataStore every time a drawer
+ * opens, so it is always fresh.
  *
- * Aesthetic: grayscale, serif headings, rounded outer corners on the drawer
- * edge facing the screen interior.
+ * Aesthetic: monochrome grayscale, serif labels, rounded outer drawer edge.
  */
 public final class DrawerPanels {
 
@@ -42,6 +40,10 @@ public final class DrawerPanels {
         void onCycleTheme();
 
         void onToggle(String key);
+
+        void onShare();
+
+        void onCopyLink();
 
         void onOpenExternal();
 
@@ -100,11 +102,10 @@ public final class DrawerPanels {
         LinearLayout bar = UiKit.row(ctx);
         Button accBtn = UiKit.outlineButton(ctx, "");
         String accName = acc != null && !acc.name.isEmpty() ? acc.name : "Contas";
-        String glyph = accName.substring(0, 1).toUpperCase();
-        accBtn.setText(glyph + "   " + accName);
+        accBtn.setText(accName);
         accBtn.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
-                UiKit.dp(ctx, 46), 1f);
+        DrawablePadding.padStart(accBtn, UiKit.dp(ctx, 12));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, UiKit.dp(ctx, 46), 1f);
         bp.setMarginEnd(UiKit.dp(ctx, 10));
         accBtn.setLayoutParams(bp);
         accBtn.setOnClickListener(new View.OnClickListener() {
@@ -115,11 +116,7 @@ public final class DrawerPanels {
         });
         bar.addView(accBtn);
 
-        final Button plus = new Button(ctx);
-        plus.setText("+");
-        plus.setTextSize(24);
-        plus.setAllCaps(false);
-        plus.setTextColor(UiKit.onAccent(ctx));
+        final Button plus = UiKit.iconButton(ctx, IconMap.ADD);
         plus.setBackground(UiKit.round(UiKit.accent(ctx), 14, ctx));
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
                 UiKit.dp(ctx, 46), UiKit.dp(ctx, 46));
@@ -130,18 +127,17 @@ public final class DrawerPanels {
                 PopupMenu menu = new PopupMenu(ctx, plus);
                 menu.getMenu().add("Adicionar página atual");
                 menu.getMenu().add("Gerenciar favoritos");
-                menu.setOnMenuItemClickListener(
-                        new PopupMenu.OnMenuItemClickListener() {
-                            @Override
-                            public boolean onMenuItemClick(android.view.MenuItem item) {
-                                if (item.getTitle().toString().startsWith("Adicionar")) {
-                                    a.onAddCurrentPage();
-                                } else {
-                                    a.onManageFavorites();
-                                }
-                                return true;
-                            }
-                        });
+                menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+                    @Override
+                    public boolean onMenuItemClick(android.view.MenuItem item) {
+                        if (item.getTitle().toString().startsWith("Adicionar")) {
+                            a.onAddCurrentPage();
+                        } else {
+                            a.onManageFavorites();
+                        }
+                        return true;
+                    }
+                });
                 menu.show();
             }
         });
@@ -154,13 +150,7 @@ public final class DrawerPanels {
         LinearLayout row = UiKit.row(ctx);
         row.setPadding(UiKit.dp(ctx, 6), UiKit.dp(ctx, 10), UiKit.dp(ctx, 6), UiKit.dp(ctx, 10));
         row.setOnClickListener(tap);
-
-        String glyph = bm.title != null && !bm.title.isEmpty()
-                ? bm.title.substring(0, 1).toUpperCase() : "★";
-        if (bm.iconName != null && (bm.iconName.length() == 1 || isGlyph(bm.iconName))) {
-            glyph = bm.iconName;
-        }
-        row.addView(UiKit.monoAvatar(ctx, glyph, 38));
+        row.addView(UiKit.monoAvatar(ctx, IconMap.fromGlyph(bm.iconName), 38));
 
         TextView t = new TextView(ctx);
         t.setText(bm.title);
@@ -174,13 +164,6 @@ public final class DrawerPanels {
         t.setLayoutParams(p);
         row.addView(t);
         return row;
-    }
-
-    private static boolean isGlyph(String s) {
-        for (String g : UiKit.GLYPHS) {
-            if (g.equals(s)) return true;
-        }
-        return false;
     }
 
     // ===== RIGHT (quick settings) =====
@@ -198,7 +181,7 @@ public final class DrawerPanels {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         title.setLayoutParams(tp);
         header.addView(title);
-        Button gear = UiKit.iconButton(ctx, "⚙");
+        Button gear = UiKit.iconButton(ctx, IconMap.SETTINGS_V);
         gear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -211,18 +194,19 @@ public final class DrawerPanels {
 
         LinearLayout list = UiKit.col(ctx);
 
-        list.addView(actionRow(ctx, "◈", "Modo leitor", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.onReaderMode();
-            }
-        }));
+        list.addView(actionRow(ctx, IconMap.READER, "Modo leitor",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        a.onReaderMode();
+                    }
+                }));
 
         String themeLabel = "Tema do app";
-        if ("LIGHT".equals(themeMode)) themeLabel = "Tema: Claro";
-        else if ("DARK".equals(themeMode)) themeLabel = "Tema: Escuro";
-        else themeLabel = "Tema: Sistema";
-        list.addView(actionRow(ctx, "◐", themeLabel, new View.OnClickListener() {
+        int themeIcon = IconMap.BRIGHT_4;
+        if ("LIGHT".equals(themeMode)) { themeLabel = "Tema: Claro"; themeIcon = IconMap.BRIGHT_7; }
+        else if ("DARK".equals(themeMode)) { themeLabel = "Tema: Escuro"; themeIcon = IconMap.BRIGHT_2; }
+        list.addView(actionRow(ctx, themeIcon, themeLabel, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 a.onCycleTheme();
@@ -231,99 +215,85 @@ public final class DrawerPanels {
 
         list.addView(UiKit.divider(ctx));
 
-        list.addView(toggleRow(ctx, "▣", "Modo desktop",
-                store.getFlag("desktopMode", false), new OnToggle() {
-                    @Override
-                    public void run() {
-                        a.onToggle("desktopMode");
-                    }
-                }));
-        list.addView(toggleRow(ctx, "⛨", "Bloquear anúncios",
+        list.addView(toggleRow(ctx, IconMap.SHIELD, "Bloquear anúncios",
                 store.getFlag("adblockEnabled", true), new OnToggle() {
                     @Override
-                    public void run() {
-                        a.onToggle("adblockEnabled");
-                    }
+                    public void run() { a.onToggle("adblockEnabled"); }
                 }));
-        list.addView(toggleRow(ctx, "◑", "Bloquear cookies de terceiros",
+        list.addView(toggleRow(ctx, IconMap.COOKIE, "Bloquear cookies de terceiros",
                 store.getFlag("thirdPartyCookiesBlocked", true), new OnToggle() {
                     @Override
-                    public void run() {
-                        a.onToggle("thirdPartyCookiesBlocked");
-                    }
+                    public void run() { a.onToggle("thirdPartyCookiesBlocked"); }
                 }));
-        list.addView(toggleRow(ctx, "▤", "Bloquear avisos de cookies",
+        list.addView(toggleRow(ctx, IconMap.LOCK, "Bloquear avisos de cookies",
                 store.getFlag("cookieFooterBlockEnabled", true), new OnToggle() {
                     @Override
-                    public void run() {
-                        a.onToggle("cookieFooterBlockEnabled");
-                    }
+                    public void run() { a.onToggle("cookieFooterBlockEnabled"); }
                 }));
-        list.addView(toggleRow(ctx, "⇩", "Reprodução em 2º plano",
+        list.addView(toggleRow(ctx, IconMap.DOWNLOAD, "Reprodução em 2º plano",
                 store.getFlag("backgroundPlaybackEnabled", false), new OnToggle() {
                     @Override
-                    public void run() {
-                        a.onToggle("backgroundPlaybackEnabled");
-                    }
+                    public void run() { a.onToggle("backgroundPlaybackEnabled"); }
                 }));
-        list.addView(toggleRow(ctx, "⌘", "JavaScript",
+        list.addView(toggleRow(ctx, IconMap.CODE, "Ativar JavaScript",
                 store.getFlag("jsEnabled", true), new OnToggle() {
                     @Override
-                    public void run() {
-                        a.onToggle("jsEnabled");
-                    }
+                    public void run() { a.onToggle("jsEnabled"); }
                 }));
-        list.addView(toggleRow(ctx, "⊕", "Pinch to zoom",
+        list.addView(toggleRow(ctx, IconMap.ZOOM, "Ativar pinch to zoom",
                 store.getFlag("pinchZoomEnabled", true), new OnToggle() {
                     @Override
-                    public void run() {
-                        a.onToggle("pinchZoomEnabled");
-                    }
+                    public void run() { a.onToggle("pinchZoomEnabled"); }
                 }));
-        list.addView(toggleRow(ctx, "◱", "Tela cheia", fullscreen, new OnToggle() {
-            @Override
-            public void run() {
-                a.onToggle("fullscreen");
-            }
-        }));
 
         list.addView(UiKit.divider(ctx));
 
-        list.addView(actionRow(ctx, "⌗", "Userscripts", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.onOpenScripts();
-            }
-        }));
-        list.addView(actionRow(ctx, "◧", "CSS personalizado", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.onOpenCss();
-            }
-        }));
+        list.addView(toggleRow(ctx, IconMap.DESKTOP, "Modo desktop",
+                store.getFlag("desktopMode", false), new OnToggle() {
+                    @Override
+                    public void run() { a.onToggle("desktopMode"); }
+                }));
+        list.addView(toggleRow(ctx, IconMap.DARKMODE, "Forçar modo escuro",
+                store.getForceDark(), new OnToggle() {
+                    @Override
+                    public void run() { a.onToggle("forceDarkEnabled"); }
+                }));
+        list.addView(toggleRow(ctx, IconMap.FULLSCREEN, "Tela cheia", fullscreen,
+                new OnToggle() {
+                    @Override
+                    public void run() { a.onToggle("fullscreen"); }
+                }));
 
         list.addView(UiKit.divider(ctx));
 
-        list.addView(actionRow(ctx, "⧉", "Copiar link", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                        ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("url", v.getTag() != null ? (String) v.getTag() : ""));
-            }
-        }));
-        list.addView(actionRow(ctx, "↗", "Compartilhar", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.onOpenExternal();
-            }
-        }));
-        list.addView(actionRow(ctx, "⌕", "Abrir no navegador", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                a.onOpenExternal();
-            }
-        }));
+        list.addView(actionRow(ctx, IconMap.TERMINAL, "Userscripts",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { a.onOpenScripts(); }
+                }));
+        list.addView(actionRow(ctx, IconMap.PALETTE, "CSS personalizado",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { a.onOpenCss(); }
+                }));
+
+        list.addView(UiKit.divider(ctx));
+
+        list.addView(actionRow(ctx, IconMap.LINK, "Copiar link",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { a.onCopyLink(); }
+                }));
+        list.addView(actionRow(ctx, IconMap.SHARE, "Compartilhar",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { a.onShare(); }
+                }));
+        list.addView(actionRow(ctx, IconMap.OPEN_NEW, "Abrir no navegador",
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { a.onOpenExternal(); }
+                }));
 
         ScrollView scroll = new ScrollView(ctx);
         scroll.setFillViewport(true);
@@ -336,18 +306,13 @@ public final class DrawerPanels {
         void run();
     }
 
-    private static View actionRow(Context ctx, String glyph, String label,
+    private static View actionRow(Context ctx, int iconRes, String label,
                                   View.OnClickListener tap) {
         LinearLayout row = UiKit.row(ctx);
         row.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 14),
                 UiKit.dp(ctx, 8), UiKit.dp(ctx, 14));
         row.setOnClickListener(tap);
-        TextView icon = new TextView(ctx);
-        icon.setText(glyph);
-        icon.setTextSize(20);
-        icon.setTextColor(UiKit.accent(ctx));
-        icon.setGravity(Gravity.CENTER);
-        row.addView(icon, new LinearLayout.LayoutParams(UiKit.dp(ctx, 28), UiKit.dp(ctx, 28)));
+        row.addView(UiKit.icon(ctx, iconRes, UiKit.accent(ctx), 22));
         TextView t = new TextView(ctx);
         t.setText(label);
         t.setTextSize(16);
@@ -361,24 +326,16 @@ public final class DrawerPanels {
         return row;
     }
 
-    private static View toggleRow(Context ctx, String glyph, String label,
+    private static View toggleRow(Context ctx, int iconRes, String label,
                                    boolean checked, final OnToggle onToggle) {
         LinearLayout row = UiKit.row(ctx);
         row.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 8),
                 UiKit.dp(ctx, 8), UiKit.dp(ctx, 8));
         row.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) {
-                onToggle.run();
-            }
+            public void onClick(View v) { onToggle.run(); }
         });
-        TextView icon = new TextView(ctx);
-        icon.setText(glyph);
-        icon.setTextSize(20);
-        icon.setGravity(Gravity.CENTER);
-        icon.setTextColor(checked ? UiKit.accent(ctx) : UiKit.text3(ctx));
-        row.addView(icon, new LinearLayout.LayoutParams(UiKit.dp(ctx, 28), UiKit.dp(ctx, 28)));
-
+        row.addView(UiKit.icon(ctx, iconRes, checked ? UiKit.accent(ctx) : UiKit.text3(ctx), 22));
         TextView t = new TextView(ctx);
         t.setText(label);
         t.setTextSize(16);
@@ -390,20 +347,25 @@ public final class DrawerPanels {
         t.setLayoutParams(p);
         row.addView(t);
 
-        // Grayscale switch (custom: tinted thumb on gray track).
         FrameLayout track = new FrameLayout(ctx);
         track.setBackground(UiKit.round(
                 checked ? UiKit.accent(ctx) : UiKit.hairline(ctx), 12, ctx));
-        int trackW = UiKit.dp(ctx, 44), trackH = UiKit.dp(ctx, 24);
-        track.setLayoutParams(new LinearLayout.LayoutParams(trackW, trackH));
+        int tw = UiKit.dp(ctx, 44), th = UiKit.dp(ctx, 24);
+        track.setLayoutParams(new LinearLayout.LayoutParams(tw, th));
         View knob = new View(ctx);
         knob.setBackground(UiKit.circle(UiKit.isDark(ctx) ? 0xFFFAFAF8 : 0xFFFFFFFF));
-        int knobSize = UiKit.dp(ctx, 18);
-        FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(knobSize, knobSize);
-        int marginH = UiKit.dp(ctx, 3);
-        kp.setMargins(checked ? trackW - knobSize - marginH * 2 : marginH * 2, marginH, 0, 0);
+        int ks = UiKit.dp(ctx, 18), mh = UiKit.dp(ctx, 3);
+        FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(ks, ks);
+        kp.setMargins(checked ? tw - ks - mh * 2 : mh * 2, mh, 0, 0);
         track.addView(knob, kp);
         row.addView(track);
         return row;
+    }
+
+    /** Small helper for left padding on text-only buttons. */
+    static final class DrawablePadding {
+        static void padStart(Button b, int px) {
+            b.setPadding(px, b.getPaddingTop(), b.getPaddingRight(), b.getPaddingBottom());
+        }
     }
 }

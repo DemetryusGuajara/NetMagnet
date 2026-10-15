@@ -2,39 +2,36 @@ package com.netmagnet.template;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Tiny programmatic-View helpers so the standalone wrapper needs no resources
- * and no dependencies.
+ * Tiny programmatic-View helpers so the standalone wrapper needs no Compose
+ * and no third-party dependency.
  *
- * AESTHETIC: monochrome grayscale scale (the "indie literature" look). Colors
- * are strictly shades of gray — no accent hues. The pastel palette is reserved
- * ONLY for the icon/favorite selection modals (per product spec).
+ * AESTHETIC: monochrome grayscale scale ("indie literature" elegance) with
+ * serif headings. Icons come from the same approved 60-icon minimal pack the
+ * generator's IconPickerDialog uses (see IconMap). The pastel palette is
+ * reserved ONLY for the icon/favorite selection modals.
  */
 public final class UiKit {
 
     private UiKit() {
     }
 
-    // 12 pastel colors, same set as the hub's IconCatalog (selection modals only).
+    // 12 pastel colors, same set as the hub's IconCatalog (selection modals).
     public static final String[] PASTELS = new String[]{
             "#80D8FF", "#81D4FA", "#90CAF9", "#A5D6A7",
             "#C5E1A5", "#FFF59D", "#FFCC80", "#FFAB91",
             "#F48FB1", "#CE93D8", "#B39DDB", "#B0BEC5"
-    };
-
-    // Minimalist glyph set (monochrome, grayscale-safe) used across the chrome.
-    public static final String[] GLYPHS = new String[]{
-            "★", "✚", "☰", "↻", "←", "→", "↑", "↓",
-            "⚙", "◐", "☀", "☾", "✕", "＋", "✎", "🗑",
-            "⇩", "⧉", "↗", "⌕", "⚑", "◈", "☷", "⌗"
     };
 
     // ---- grayscale palette ----
@@ -68,7 +65,6 @@ public final class UiKit {
 
     // ---- rounded backgrounds ----
 
-    /** Rounded rect background (all corners). */
     public static GradientDrawable round(int color, int radiusDp, Context ctx) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
@@ -77,38 +73,31 @@ public final class UiKit {
         return d;
     }
 
-    /** Rounded rect with only the outer corners rounded (for drawer edges). */
-    public static GradientDrawable roundOuter(int color, int radiusDp, Context ctx, boolean left) {
+    /** Only the OUTER corners rounded (drawer edges); inner edge stays square. */
+    public static GradientDrawable roundOuter(int color, int radiusDp, Context ctx,
+                                              boolean leftEdge) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setColor(color);
-        if (left) {
-            d.setCornerRadii(new float[]{
-                    dp(ctx, radiusDp), dp(ctx, radiusDp), 0, 0,
-                    0, 0, dp(ctx, radiusDp), dp(ctx, radiusDp)
-            });
+        float r = dp(ctx, radiusDp);
+        if (leftEdge) {
+            d.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
         } else {
-            d.setCornerRadii(new float[]{
-                    0, 0, dp(ctx, radiusDp), dp(ctx, radiusDp),
-                    dp(ctx, radiusDp), dp(ctx, radiusDp), 0, 0
-            });
+            d.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
         }
         return d;
     }
 
-    /** Rounded rect with only TOP corners rounded (for dialogs/cards). */
+    /** Only TOP corners rounded (bottom bars). */
     public static GradientDrawable roundTop(int color, int radiusDp, Context ctx) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setColor(color);
-        d.setCornerRadii(new float[]{
-                dp(ctx, radiusDp), dp(ctx, radiusDp),
-                dp(ctx, radiusDp), dp(ctx, radiusDp), 0, 0, 0, 0
-        });
+        float r = dp(ctx, radiusDp);
+        d.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         return d;
     }
 
-    /** Circular background. */
     public static GradientDrawable circle(int color) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
@@ -116,9 +105,35 @@ public final class UiKit {
         return d;
     }
 
+    // ---- icon view ----
+
+    /** Tinted vector icon. Uses setColorFilter so no androidx dependency is needed. */
+    public static ImageView icon(Context ctx, int resId, int tint, int sizeDp) {
+        ImageView v = new ImageView(ctx);
+        v.setImageResource(resId);
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (tint != 0) {
+            v.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+        }
+        int s = dp(ctx, sizeDp);
+        v.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        return v;
+    }
+
+    public static ImageView icon(Context ctx, int resId, int tint, int sizeDp,
+                                 android.view.ViewGroup.LayoutParams lp) {
+        ImageView v = new ImageView(ctx);
+        v.setImageResource(resId);
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (tint != 0) {
+            v.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+        }
+        v.setLayoutParams(lp);
+        return v;
+    }
+
     // ---- text helpers ----
 
-    /** Serif title ("indie literature" elegance). */
     public static TextView title(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
@@ -129,7 +144,6 @@ public final class UiKit {
         return t;
     }
 
-    /** Sans body text. */
     public static TextView body(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
@@ -138,7 +152,6 @@ public final class UiKit {
         return t;
     }
 
-    /** Small label (uppercase, letter-spaced, serif). */
     public static TextView label(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text.toUpperCase());
@@ -151,9 +164,8 @@ public final class UiKit {
 
     // ---- buttons (all rounded) ----
 
-    /** Primary filled button (grayscale). */
-    public static Button primaryButton(Context ctx, String text) {
-        Button b = new Button(ctx);
+    public static android.widget.Button primaryButton(Context ctx, String text) {
+        android.widget.Button b = new android.widget.Button(ctx);
         b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(15);
@@ -164,9 +176,8 @@ public final class UiKit {
         return b;
     }
 
-    /** Secondary outlined button (rounded). */
-    public static Button outlineButton(Context ctx, String text) {
-        Button b = new Button(ctx);
+    public static android.widget.Button outlineButton(Context ctx, String text) {
+        android.widget.Button b = new android.widget.Button(ctx);
         b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(15);
@@ -179,48 +190,69 @@ public final class UiKit {
         return b;
     }
 
-    /** Square icon button (rounded, transparent). */
-    public static Button iconButton(Context ctx, String glyph) {
-        Button b = new Button(ctx);
-        b.setText(glyph);
-        b.setTextSize(18);
-        b.setAllCaps(false);
-        b.setTextColor(text2(ctx));
+    /** Square icon button (rounded, transparent) with a vector glyph. */
+    public static android.widget.Button iconButton(Context ctx, int resId) {
+        android.widget.Button b = new android.widget.Button(ctx);
         b.setBackground(circle(0x00000000));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        int s = dp(ctx, 44);
+        b.setPadding(0, 0, 0, 0);
+        Drawable d = ctx.getResources().getDrawable(resId, ctx.getTheme()).mutate();
+        d.setColorFilter(text2(ctx), PorterDuff.Mode.SRC_IN);
+        int iconSize = dp(ctx, 22);
+        d.setBounds(0, 0, iconSize, iconSize);
+        b.setCompoundDrawablesRelative(d, null, null, null);
+        int s = dp(ctx, 46);
         b.setLayoutParams(new LinearLayout.LayoutParams(s, s));
         return b;
     }
 
-    /** Colored circle avatar with a centered glyph/letter (selection modals). */
-    public static TextView avatar(Context ctx, String glyph, String colorHex, int sizeDp) {
-        TextView t = new TextView(ctx);
-        t.setText(glyph == null || glyph.isEmpty() ? "•" : glyph);
-        t.setGravity(Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        int c = parse(colorHex, 0xFF80D8FF);
-        t.setTextColor(c);
-        t.setBackground(circle(adjustAlpha(c, 0.22f)));
-        int s = dp(ctx, sizeDp);
-        t.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        t.setTextSize(sizeDp > 30 ? 18 : 14);
-        return t;
+    /** Same, but with an explicit tint (used for the accent "+" button). */
+    public static android.widget.Button tintedIconButton(Context ctx, int resId, int tint) {
+        android.widget.Button b = new android.widget.Button(ctx);
+        b.setBackground(circle(0x00000000));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(0, 0, 0, 0);
+        Drawable d = ctx.getResources().getDrawable(resId, ctx.getTheme()).mutate();
+        d.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+        int iconSize = dp(ctx, 24);
+        d.setBounds(0, 0, iconSize, iconSize);
+        b.setCompoundDrawablesRelative(d, null, null, null);
+        int s = dp(ctx, 46);
+        b.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        return b;
     }
 
-    /** Monochrome circle avatar (list rows, current aesthetic). */
-    public static TextView monoAvatar(Context ctx, String glyph, int sizeDp) {
-        TextView t = new TextView(ctx);
-        t.setText(glyph == null || glyph.isEmpty() ? "•" : glyph);
-        t.setGravity(Gravity.CENTER);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(isDark(ctx) ? 0xFF141414 : 0xFFFAFAF8);
-        t.setBackground(circle(isDark(ctx) ? 0xFFD8D8D8 : 0xFF3A3A3A));
+    // ---- avatars ----
+
+    /** Colored circle avatar using a vector icon (selection modals). */
+    public static FrameLayout avatar(Context ctx, int iconRes, String colorHex, int sizeDp) {
+        int c = parse(colorHex, 0xFF80D8FF);
+        FrameLayout f = new FrameLayout(ctx);
+        f.setBackground(circle(adjustAlpha(c, 0.22f)));
         int s = dp(ctx, sizeDp);
-        t.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-        t.setTextSize(sizeDp > 30 ? 16 : 13);
-        return t;
+        f.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        int pad = Math.round(sizeDp * 0.26f);
+        ImageView iv = icon(ctx, iconRes, c, 0, new FrameLayout.LayoutParams(
+                s - dp(ctx, pad * 2), s - dp(ctx, pad * 2), Gravity.CENTER));
+        f.addView(iv);
+        return f;
+    }
+
+    /** Monochrome circle avatar (current list aesthetic). */
+    public static FrameLayout monoAvatar(Context ctx, int iconRes, int sizeDp) {
+        FrameLayout f = new FrameLayout(ctx);
+        f.setBackground(circle(isDark(ctx) ? 0xFFD8D8D8 : 0xFF3A3A3A));
+        int s = dp(ctx, sizeDp);
+        f.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        int pad = Math.round(sizeDp * 0.26f);
+        ImageView iv = icon(ctx, iconRes,
+                isDark(ctx) ? 0xFF141414 : 0xFFFAFAF8, 0,
+                new FrameLayout.LayoutParams(s - dp(ctx, pad * 2),
+                        s - dp(ctx, pad * 2), Gravity.CENTER));
+        f.addView(iv);
+        return f;
     }
 
     // ---- layout helpers ----

@@ -116,6 +116,65 @@ public final class DataStore {
         prefs.edit().putInt("cfg_zoomPercent", pct).apply();
     }
 
+    public String getLanguage() { return prefs.getString("cfg_language", "system"); }
+
+    public void setLanguage(String lang) {
+        prefs.edit().putString("cfg_language", lang).apply();
+    }
+
+    /** Site config export: accounts + active-account bookmarks (no cookies). */
+    public JSONObject exportSiteConfig() {
+        JSONObject o = new JSONObject();
+        try {
+            JSONArray accounts = new JSONArray();
+            Models.Account active = getActiveAccount();
+            for (Models.Account a : getAccounts()) {
+                JSONObject ao = a.toJson();
+                ao.put("active", a.id.equals(active != null ? active.id : ""));
+                accounts.put(ao);
+            }
+            o.put("accounts", accounts);
+            JSONArray bookmarks = new JSONArray();
+            if (active != null) {
+                for (Models.Bookmark b : getBookmarks(active.id)) {
+                    bookmarks.put(b.toJson());
+                }
+            }
+            o.put("bookmarks", bookmarks);
+            o.put("activeAccount", active != null ? active.id : "");
+        } catch (Exception ignored) {
+        }
+        return o;
+    }
+
+    /** Site config import: replaces accounts + active-account bookmarks. */
+    public void importSiteConfig(JSONObject o) {
+        try {
+            SharedPreferences.Editor ed = prefs.edit();
+            JSONArray accounts = o.optJSONArray("accounts");
+            ed.putString(K_ACCOUNTS, accounts != null ? accounts.toString() : "[]");
+            JSONArray bookmarks = o.optJSONArray("bookmarks");
+            List<Models.Bookmark> all = new ArrayList<>();
+            String activeId = o.optString("activeAccount", "");
+            if (bookmarks != null) {
+                for (int i = 0; i < bookmarks.length(); i++) {
+                    Models.Bookmark b = Models.Bookmark.fromJson(bookmarks.getJSONObject(i));
+                    b.accountId = activeId;
+                    b.orderIndex = i;
+                    all.add(b);
+                }
+            }
+            ed.putString(K_BOOKMARKS, Models.toArray(all).toString());
+            if (activeId.isEmpty()) {
+                activeId = getAccounts().isEmpty() ? "" : getAccounts().get(0).id;
+            }
+            ed.putString(K_ACTIVE_ACCOUNT, activeId);
+            ed.putBoolean(K_SEEDED, true);
+            ed.apply();
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Reorders bookmarks by the given id order. */
     public void reorderBookmarks(List<String> orderedIds) {
         List<Models.Bookmark> all = Models.bookmarkList(prefs.getString(K_BOOKMARKS, "[]"));
