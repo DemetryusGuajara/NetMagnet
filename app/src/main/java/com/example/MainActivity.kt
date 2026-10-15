@@ -40,13 +40,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.WebAppEntity
 import com.example.generator.apk.ApkGenerator
 import com.example.ui.crop.CropDialog
+import com.example.ui.dialogs.GeneratorSettingsDialog
 import com.example.ui.dialogs.IconPickerDialog
 import com.example.ui.icons.IconCatalog
 import com.example.ui.icons.VectorIcons
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.NetMagnetTheme
-import com.example.wrapper.WrapperActivity
-import com.example.wrapper.components.SettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -84,19 +83,7 @@ class MainActivity : ComponentActivity() {
 
             NetMagnetTheme(themeMode = themeMode) {
                 GeneratorScreen(
-                    onThemeChange = { themeMode = it },
-                    onLaunchWebApp = { app ->
-                        val intent = Intent(this, WrapperActivity::class.java).apply {
-                            action = Intent.ACTION_VIEW
-                            data = Uri.parse("netmagnet://webapp/${app.id}")
-                            putExtra(WrapperActivity.EXTRA_APP_ID, app.id)
-                            putExtra(WrapperActivity.EXTRA_INITIAL_URL, app.url)
-                            putExtra(WrapperActivity.EXTRA_INITIAL_NAME, app.name)
-                            // Crucial for split-screen and separate task card in Android Recents!
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                        }
-                        startActivity(intent)
-                    }
+                    onThemeChange = { themeMode = it }
                 )
                 if (showCrashDialog && pendingCrash != null) {
                     AlertDialog(
@@ -139,8 +126,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GeneratorScreen(
-    onThemeChange: (AppThemeMode) -> Unit,
-    onLaunchWebApp: (WebAppEntity) -> Unit
+    onThemeChange: (AppThemeMode) -> Unit
 ) {
     val context = LocalContext.current
     val dao = (context.applicationContext as NetMagnetApp).database.webAppDao()
@@ -506,11 +492,9 @@ fun GeneratorScreen(
 
                                 scope.launch {
                                     buildProgressMessage = "Gerando APK assinado..."
-                                    val scripts = dao.getUserscriptsForWebApp(appId).first()
-                                    val css = dao.getCustomCssForWebApp(appId).first()
                                     val result = withContext(Dispatchers.IO) {
-                                        ApkGenerator.buildApk(context, entity, iconBitmap, finalName,
-                                            scripts, css) { step ->
+                                        ApkGenerator.buildApk(context, entity, iconBitmap,
+                                            finalName) { step ->
                                             buildProgressMessage = step
                                         }
                                     }
@@ -579,11 +563,12 @@ fun GeneratorScreen(
                 }
             }
 
-            // Saved Apps list (every generated APK is saved here automatically)
+            // Saved Apps list — management of the generated .apk files only.
+            // Tapping the card does NOTHING: this app generates APKs, it is not
+            // a PWA launcher. The app itself is opened from the system.
             items(savedApps) { app ->
                 SavedAppItemCard(
                     app = app,
-                    onOpen = { onLaunchWebApp(app) },
                     onDownload = {
                         val f = app.apkPath?.let { File(it) }
                         if (f != null && f.exists()) {
@@ -696,7 +681,7 @@ fun GeneratorScreen(
 
     // Settings Modal
     if (showSettingsDialog) {
-        SettingsDialog(
+        GeneratorSettingsDialog(
             onDismiss = { showSettingsDialog = false },
             onLanguageSelected = { lang ->
                 applyLanguage(context, lang)
@@ -724,7 +709,6 @@ fun GeneratorScreen(
 @Composable
 fun SavedAppItemCard(
     app: WebAppEntity,
-    onOpen: () -> Unit,
     onDownload: () -> Unit,
     onReinstall: () -> Unit,
     onGear: () -> Unit,
@@ -732,8 +716,7 @@ fun SavedAppItemCard(
 ) {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
+            .fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),

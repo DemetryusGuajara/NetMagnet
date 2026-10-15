@@ -86,23 +86,19 @@ object AxmlPatcher {
         val encoded = ArrayList<ByteArray>(stringCount)
         var dataSize = 0
         for (s in strings) {
-            // Substring (not exact-match) replacement so that derived strings
-            // are rewritten too — EXCEPT explicitly protected ones.
+            // EXACT-match replacement only, on purpose.
             //
-            // The launcher activity's android:name MUST keep pointing at the
-            // original class (com.netmagnet.template.TemplateActivity):
-            // renaming the manifest package does not rename classes inside
-            // classes.dex, and a fully-qualified activity name in a different
-            // package than the manifest resolves fine. Rewriting it makes the
-            // generated app crash on launch with ClassNotFoundException.
-            var updated = s
-            if (s !in keepExact) {
-                for ((old, new) in replacements) {
-                    if (old.isNotEmpty()) {
-                        updated = updated.replace(old, new)
-                    }
-                }
-            }
+            // The manifest carries fully-qualified CLASS references such as
+            // "com.netmagnet.template.TemplateActivity" and
+            // "com.netmagnet.template.ImportHelper". Renaming the package in
+            // the manifest does NOT rename the classes inside classes.dex, and
+            // a fully-qualified activity name is legal in any package — so
+            // those strings MUST be left untouched (otherwise every generated
+            // app crashes at launch with ClassNotFoundException, and the
+            // backup helper activity silently disappears).
+            //
+            // Only the bare package string and the bare label get rewritten.
+            var updated = if (s in keepExact) s else (replacements[s] ?: s)
             val bytes = encodeString(updated, isUtf8)
             encoded.add(bytes)
             dataSize += bytes.size

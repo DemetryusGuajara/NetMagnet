@@ -3,6 +3,11 @@ package com.example.data.model
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * A generated app. This is the ONLY thing NetMagnet stores: the generator is
+ * an APK factory, not a web-app manager. The generated APK carries its own
+ * wrapper (favorites, accounts, scripts, CSS) inside itself.
+ */
 @Entity(tableName = "web_apps")
 data class WebAppEntity(
     @PrimaryKey
@@ -21,50 +26,6 @@ data class WebAppEntity(
     val jsEnabled: Boolean = true,
     val themeMode: String = "SYSTEM", // SYSTEM, LIGHT, DARK
     val apkPath: String? = null // absolute path of the generated APK in internal storage
-)
-
-@Entity(tableName = "accounts")
-data class AccountEntity(
-    @PrimaryKey
-    val id: String,
-    val webAppId: String,
-    val name: String,
-    val iconName: String = "Person",
-    val colorHex: String = "#80D8FF",
-    val isDefault: Boolean = false
-)
-
-@Entity(tableName = "bookmarks")
-data class BookmarkEntity(
-    @PrimaryKey
-    val id: String,
-    val accountId: String,
-    val webAppId: String,
-    val title: String,
-    val url: String,
-    val iconName: String = "Bookmark",
-    val colorHex: String = "#80D8FF",
-    val orderIndex: Int = 0
-)
-
-@Entity(tableName = "userscripts")
-data class UserscriptEntity(
-    @PrimaryKey
-    val id: String,
-    val webAppId: String,
-    val name: String,
-    val code: String,
-    val isEnabled: Boolean = true
-)
-
-@Entity(tableName = "custom_css")
-data class CustomCssEntity(
-    @PrimaryKey
-    val id: String,
-    val webAppId: String,
-    val name: String,
-    val cssCode: String,
-    val isEnabled: Boolean = true
 )
 
 @Entity(tableName = "app_settings")

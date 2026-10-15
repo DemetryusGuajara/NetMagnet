@@ -6,14 +6,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
-import androidx.core.content.pm.ShortcutInfoCompat
-import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import com.android.apksig.ApkSigner
-import com.example.data.model.CustomCssEntity
-import com.example.data.model.UserscriptEntity
 import com.example.data.model.WebAppEntity
-import com.example.wrapper.WrapperActivity
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -59,32 +53,6 @@ object ApkGenerator {
     private val ICON_ENTRY = Regex("^res/(mipmap|drawable)[^/]*/ic_launcher\\.png$")
 
     /**
-     * Creates a native Home Screen shortcut for the WebApp with the custom icon and title.
-     * When clicked, opens the WebApp in a dedicated document task in Android Recents.
-     */
-    fun pinShortcutToHomeScreen(context: Context, app: WebAppEntity, iconBitmap: Bitmap): Boolean {
-        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
-            return false
-        }
-
-        val launchIntent = Intent(context, WrapperActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            data = Uri.parse("netmagnet://webapp/${app.id}")
-            putExtra(WrapperActivity.EXTRA_APP_ID, app.id)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-        }
-
-        val shortcutInfo = ShortcutInfoCompat.Builder(context, "shortcut_${app.id}")
-            .setShortLabel(app.name)
-            .setLongLabel(app.name)
-            .setIcon(IconCompat.createWithBitmap(iconBitmap))
-            .setIntent(launchIntent)
-            .build()
-
-        return ShortcutManagerCompat.requestPinShortcut(context, shortcutInfo, null)
-    }
-
-    /**
      * Builds a real, installable standalone APK for [app].
      */
     fun buildApk(
@@ -92,8 +60,6 @@ object ApkGenerator {
         app: WebAppEntity,
         iconBitmap: Bitmap,
         apkName: String? = null,
-        userscripts: List<UserscriptEntity> = emptyList(),
-        cssList: List<CustomCssEntity> = emptyList(),
         onProgress: (String) -> Unit
     ): Result<File> {
         return try {
@@ -166,8 +132,7 @@ object ApkGenerator {
 
                 writer.addEntry(
                     CONFIG_ASSET,
-                    generateConfigJson(app, packageName, userscripts, cssList)
-                        .toByteArray(Charsets.UTF_8)
+                    generateConfigJson(app, packageName).toByteArray(Charsets.UTF_8)
                 )
                 writer.finish()
             }
@@ -181,6 +146,16 @@ object ApkGenerator {
 
             if (!apkFile.exists() || apkFile.length() == 0L) {
                 return Result.failure(IllegalStateException("Falha ao gerar o APK assinado"))
+            }
+
+            onProgress("Validando o pacote gerado...")
+            val info = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            if (info == null || info.packageName.isNullOrBlank()) {
+                return Result.failure(
+                    IllegalStateException(
+                        "O pacote gerado é inválido (não pôde ser lido pelo sistema). Regere o App."
+                    )
+                )
             }
 
             onProgress("APK pronto: ${apkFile.name} (${apkFile.length() / 1024} KB)")
@@ -264,21 +239,8 @@ object ApkGenerator {
         return out.toByteArray()
     }
 
-    private fun generateConfigJson(
-        app: WebAppEntity,
-        packageName: String,
-        userscripts: List<UserscriptEntity>,
-        cssList: List<CustomCssEntity>
-    ): String {
+    private fun generateConfigJson(app: WebAppEntity, packageName: String): String {
         fun esc(s: String) = jsonEscape(s)
-        val scriptsJson = userscripts.joinToString(",") {
-            "{\"name\": \"${esc(it.name)}\", \"code\": \"${esc(it.code)}\", " +
-                "\"enabled\": ${it.isEnabled}}"
-        }
-        val cssJson = cssList.joinToString(",") {
-            "{\"name\": \"${esc(it.name)}\", \"code\": \"${esc(it.cssCode)}\", " +
-                "\"enabled\": ${it.isEnabled}}"
-        }
         return """{
   "id": "${esc(app.id)}",
   "name": "${esc(app.name)}",
@@ -292,8 +254,8 @@ object ApkGenerator {
   "backgroundPlaybackEnabled": ${app.backgroundPlaybackEnabled},
   "jsEnabled": ${app.jsEnabled},
   "themeMode": "${esc(app.themeMode)}",
-  "userscripts": [$scriptsJson],
-  "customCss": [$cssJson]
+  "userscripts": [],
+  "customCss": []
 }""".trimIndent()
     }
 
@@ -342,7 +304,22 @@ object ApkGenerator {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(installIntent)
+        try {
+            context.startActivity(installIntent)
+        } catch (e: Exception) {
+            // Fallback: some launchers/ROMs only handle ACTION_INSTALL_PACKAGE.
+            try {
+                val alt = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(alt)
+            } catch (e2: Exception) {
+                throw IllegalStateException(
+                    "Nenhum instalador de pacotes disponível no aparelho.", e2
+                )
+            }
+        }
     }
 
 }

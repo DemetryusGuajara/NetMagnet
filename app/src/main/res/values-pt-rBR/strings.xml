@@ -15,61 +15,15 @@
     <string name="pick_from_gallery">Galeria / Pastas</string>
     <string name="pick_from_pack">Catálogo de Ícones</string>
     <string name="fetch_favicon">Usar Ícone Original</string>
-    <string name="crop_icon_title">Recortar Ícone (1:1)</string>
-    <string name="crop_icon_instruction">Faça pinça para zoom e arraste a imagem dentro do quadrado central visível</string>
-    <string name="crop_confirm">Aplicar Corte</string>
-    <string name="crop_cancel">Cancelar</string>
     <string name="export_apk_button">Criar App</string>
     <string name="my_apps_title">Meus Apps</string>
     
     <!-- Wrapper Strings -->
-    <string name="back">Voltar</string>
-    <string name="forward">Avançar</string>
-    <string name="reload">Recarregar</string>
-    <string name="home">Início</string>
-    <string name="accounts">Contas</string>
-    <string name="add_account">Adicionar Conta</string>
-    <string name="edit_account">Editar Conta</string>
-    <string name="account_name">Nome da Conta</string>
-    <string name="delete_account">Excluir Conta</string>
-    <string name="default_account">Conta Padrão</string>
-    <string name="favorites_title">Favoritos</string>
-    <string name="add_favorite">Adicionar Página Atual</string>
-    <string name="edit_favorites">Gerenciar Favoritos</string>
-    <string name="add_new_link">Adicionar Novo Link</string>
-    <string name="favorite_name">Nome</string>
-    <string name="favorite_url">URL</string>
-    <string name="select_icon_color">Selecionar cor e ícone</string>
-    <string name="delete">Excluir</string>
     <string name="save">Salvar</string>
     <string name="cancel">Cancelar</string>
     <string name="close">Fechar</string>
-    <string name="quick_settings_title">Ações Rápidas</string>
-    <string name="reader_mode">Modo Leitor</string>
-    <string name="reader_mode_active">Modo Leitor Ativo</string>
-    <string name="theme_system">Tema: Sistema</string>
-    <string name="theme_light">Tema: Claro</string>
-    <string name="theme_dark">Tema: Escuro</string>
-    <string name="desktop_mode">Modo Computador</string>
-    <string name="adblock">Bloquear Anúncios</string>
-    <string name="cookie_footer_block">Bloquear Avisos de Cookies</string>
-    <string name="background_playback">Tocar em Segundo Plano</string>
-    <string name="javascript">JavaScript</string>
-    <string name="fullscreen">Tela Cheia</string>
-    <string name="open_external">Abrir no Navegador Externo</string>
-    <string name="userscripts">Scripts de Usuário</string>
-    <string name="custom_css">CSS Personalizado</string>
     
     <!-- Userscripts and CSS -->
-    <string name="add_script">Adicionar Userscript</string>
-    <string name="edit_script">Editar Userscript</string>
-    <string name="script_name">Nome do Script</string>
-    <string name="script_code">Código JavaScript</string>
-    <string name="add_css">Adicionar CSS Personalizado</string>
-    <string name="edit_css">Editar CSS Personalizado</string>
-    <string name="css_name">Nome do Estilo</string>
-    <string name="css_code">Regras CSS</string>
-    <string name="css_is_global_notice">Os estilos customizados são aplicados em todo o domínio deste WebApp.</string>
     
     <!-- Settings and Privacy -->
     <string name="settings_title">Configurações</string>
@@ -94,4 +48,5 @@
     <string name="diag_crash_text">Relatório: %1$s. Exporte e envie ao desenvolvedor.</string>
     <string name="diag_export_now">Exportar agora</string>
     <string name="diag_later">Depois</string>
+    <string name="app_tagline2">Gerador de APKs independentes</string>
 </resources>

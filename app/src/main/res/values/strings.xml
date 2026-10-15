@@ -15,61 +15,15 @@
     <string name="pick_from_gallery">Gallery / Files</string>
     <string name="pick_from_pack">Icon Catalog</string>
     <string name="fetch_favicon">Use Original Icon</string>
-    <string name="crop_icon_title">Crop Icon (1:1)</string>
-    <string name="crop_icon_instruction">Drag and pinch to fit within the unshaded square</string>
-    <string name="crop_confirm">Apply Crop</string>
-    <string name="crop_cancel">Cancel</string>
     <string name="export_apk_button">Create App</string>
     <string name="my_apps_title">My Apps</string>
     
     <!-- Wrapper Strings -->
-    <string name="back">Back</string>
-    <string name="forward">Forward</string>
-    <string name="reload">Reload</string>
-    <string name="home">Home</string>
-    <string name="accounts">Accounts</string>
-    <string name="add_account">Add Account</string>
-    <string name="edit_account">Edit Account</string>
-    <string name="account_name">Account Name</string>
-    <string name="delete_account">Delete Account</string>
-    <string name="default_account">Default Account</string>
-    <string name="favorites_title">Favorites</string>
-    <string name="add_favorite">Add Current Page</string>
-    <string name="edit_favorites">Manage Favorites</string>
-    <string name="add_new_link">Add New Link</string>
-    <string name="favorite_name">Name</string>
-    <string name="favorite_url">URL</string>
-    <string name="select_icon_color">Select color and icon</string>
-    <string name="delete">Delete</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
-    <string name="quick_settings_title">Quick Controls</string>
-    <string name="reader_mode">Reader Mode</string>
-    <string name="reader_mode_active">Reader Mode Active</string>
-    <string name="theme_system">Theme: System</string>
-    <string name="theme_light">Theme: Light</string>
-    <string name="theme_dark">Theme: Dark</string>
-    <string name="desktop_mode">Desktop Mode</string>
-    <string name="adblock">Adblock</string>
-    <string name="cookie_footer_block">Block Cookie Notices</string>
-    <string name="background_playback">Background Playback</string>
-    <string name="javascript">JavaScript</string>
-    <string name="fullscreen">Fullscreen</string>
-    <string name="open_external">Open in External Browser</string>
-    <string name="userscripts">Userscripts</string>
-    <string name="custom_css">Custom CSS</string>
     
     <!-- Userscripts and CSS -->
-    <string name="add_script">Add Userscript</string>
-    <string name="edit_script">Edit Userscript</string>
-    <string name="script_name">Script Name</string>
-    <string name="script_code">JavaScript Code</string>
-    <string name="add_css">Add Custom CSS</string>
-    <string name="edit_css">Edit Custom CSS</string>
-    <string name="css_name">Style Name</string>
-    <string name="css_code">CSS Rules</string>
-    <string name="css_is_global_notice">Custom styles are injected into this WebApp domain.</string>
     
     <!-- Settings and Privacy -->
     <string name="settings_title">Settings</string>
@@ -94,4 +48,5 @@
     <string name="diag_crash_text">Report: %1$s. Export it and send it to the developer.</string>
     <string name="diag_export_now">Export now</string>
     <string name="diag_later">Later</string>
+    <string name="app_tagline2">Isolated WebApps &amp; APK Generator</string>
 </resources>
