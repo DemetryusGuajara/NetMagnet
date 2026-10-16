@@ -37,6 +37,18 @@
 
     <!-- Diagnostics (dev build variant only) -->
     <string name="diag_log_hint">This app records diagnostics to a file and auto-saves crashes. Attach the .txt when reporting bugs.</string>
+    
+    <!-- Wrapper Strings (shared) -->
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+
+    <!-- Generator Dialogs -->
+    <string name="crop_icon_title">Crop Icon</string>
+    <string name="crop_icon_instruction">Drag and pinch to fit within the unshaded square</string>
+    <string name="crop_confirm">Apply Crop</string>
+    <string name="github_repository">GitHub Repository</string>
+    <string name="select_icon_color">Select Icon Color</string>
     <string name="diag_dev_active">Diagnostics on</string>
     <string name="diag_test_log">Test log</string>
     <string name="diag_export_save">Export / save…</string>

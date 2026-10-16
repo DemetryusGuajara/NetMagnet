@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.BuildConfig
 
 /**
  * The generator's settings screen: a SINGLE surface, no tabs — language
@@ -54,6 +55,7 @@ fun GeneratorSettingsDialog(
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,7 +140,7 @@ fun GeneratorSettingsDialog(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
-                        Text("v${com.example.BuildConfig.VERSION_NAME}")
+                        Text("v${BuildConfig.VERSION_NAME}")
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
