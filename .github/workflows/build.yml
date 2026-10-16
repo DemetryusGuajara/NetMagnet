@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write  # necessário para criar releases
+    env:
+      JAVA_TOOL_OPTIONS: -Djava.awt.headless=true
 
     steps:
     - name: Checkout Repository
