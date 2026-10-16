@@ -44,6 +44,7 @@
     <string name="crop_icon_title">Crop Icon</string>
     <string name="crop_icon_instruction">Drag and pinch to fit within the unshaded square</string>
     <string name="crop_confirm">Apply Crop</string>
+    <string name="crop_cancel">Cancel</string>
     <string name="github_repository">GitHub Repository</string>
     <string name="select_icon_color">Select Icon Color</string>
     <string name="diag_dev_active">Diagnostics on</string>

@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -23,12 +24,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.BuildConfig
 
-/**
- * The generator's settings screen: a SINGLE surface, no tabs — language
- * picker on top, About right below (the hub's backup/privacy tabs belonged to
- * the web wrapper, which no longer exists; that functionality now lives in the
- * generated APK's own sidebar).
- */
 @Composable
 fun GeneratorSettingsDialog(
     onDismiss: () -> Unit,
@@ -55,7 +50,6 @@ fun GeneratorSettingsDialog(
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -69,7 +63,7 @@ fun GeneratorSettingsDialog(
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Filled.Close,
+                            imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.close)
                         )
                     }
@@ -77,7 +71,6 @@ fun GeneratorSettingsDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                // --- Language ---
                 Text(
                     text = stringResource(R.string.language_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -100,7 +93,7 @@ fun GeneratorSettingsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Filled.Language,
+                            imageVector = Icons.Filled.Language,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
@@ -116,7 +109,6 @@ fun GeneratorSettingsDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                // --- About ---
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -167,7 +159,7 @@ fun GeneratorSettingsDialog(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_github),
+                            imageVector = Icons.Filled.Link,
                             contentDescription = stringResource(R.string.github_repository),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(28.dp)
@@ -185,9 +177,7 @@ fun GeneratorSettingsDialog(
                             .clickable {
                                 val intent = android.content.Intent(
                                     android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(
-                                        "https://github.com/DemetryusGuajara/NetMagnet"
-                                    )
+                                    android.net.Uri.parse("https://github.com/DemetryusGuajara/NetMagnet")
                                 )
                                 androidx.compose.ui.platform.LocalContext.current.startActivity(intent)
                             }
