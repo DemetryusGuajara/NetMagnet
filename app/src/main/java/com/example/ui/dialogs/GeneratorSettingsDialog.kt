@@ -1,5 +1,6 @@
 package com.example.ui.dialogs
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,11 +9,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,6 +34,7 @@ fun GeneratorSettingsDialog(
     onLanguageSelected: (String) -> Unit
 ) {
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -64,7 +68,7 @@ fun GeneratorSettingsDialog(
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Close,
+                            imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.close)
                         )
                     }
@@ -101,7 +105,7 @@ fun GeneratorSettingsDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         if (code == "system") {
                             Icon(
-                                imageVector = Check,
+                                imageVector = Icons.Filled.Check,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
@@ -154,7 +158,7 @@ fun GeneratorSettingsDialog(
                                 android.content.Intent.ACTION_VIEW,
                                 android.net.Uri.parse("https://github.com/DemetryusGuajara/NetMagnet")
                             )
-                            androidx.compose.ui.platform.LocalContext.current.startActivity(intent)
+                            context.startActivity(intent)
                         },
                         modifier = Modifier
                             .size(48.dp)
@@ -182,7 +186,7 @@ fun GeneratorSettingsDialog(
                                     android.content.Intent.ACTION_VIEW,
                                     android.net.Uri.parse("https://github.com/DemetryusGuajara/NetMagnet")
                                 )
-                                androidx.compose.ui.platform.LocalContext.current.startActivity(intent)
+                                context.startActivity(intent)
                             }
                             .padding(4.dp),
                         textAlign = TextAlign.Center
