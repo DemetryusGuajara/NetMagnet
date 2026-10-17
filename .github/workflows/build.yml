@@ -87,14 +87,18 @@ jobs:
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: ./gradlew assembleDev bundleDev --no-configuration-cache --stacktrace || gradle assembleDev bundleDev --no-configuration-cache --stacktrace
 
+    # Non-fatal: the APK + AAB are also published in the GitHub Release below
+    # (release assets don't count against the Actions artifact storage quota).
+    # If the artifact quota is exhausted, this step must not kill the build.
     - name: Upload APK + AAB Artifacts
       uses: actions/upload-artifact@v4
+      continue-on-error: true
       with:
         name: NetMagnet-official
         path: |
           app/build/outputs/apk/dev/*.apk
           app/build/outputs/bundle/dev/*.aab
-        retention-days: 14
+        retention-days: 7
 
     - name: Compute short commit SHA
       id: vars
