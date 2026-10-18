@@ -6,7 +6,7 @@
     
     <!-- Generator Strings -->
     <string name="generator_title">NetMagnet</string>
-    <string name="generator_subtitle">Transforme qualquer site em um WebApp ou APK independente e soberano</string>
+
     <string name="url_input_label">Link do Site</string>
     <string name="url_input_placeholder">https://exemplo.com</string>
     <string name="app_name_label">Nome do App</string>
@@ -15,6 +15,7 @@
     <string name="pick_from_gallery">Galeria / Pastas</string>
     <string name="pick_from_pack">Catálogo de Ícones</string>
     <string name="fetch_favicon">Usar Ícone Original</string>
+    <string name="select_icon_color">Selecionar cor e ícone</string>
     <string name="export_apk_button">Criar App</string>
     <string name="my_apps_title">Meus Apps</string>
     
