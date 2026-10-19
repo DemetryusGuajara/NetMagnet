@@ -29,9 +29,13 @@
 
 **Sintoma** (crash log do usuário, 2026-10-19 16:14): `RuntimeException: Cannot find implementation for com.example.data.db.AppDatabase. AppDatabase_Impl does not exist. Is Room annotation processor correctly configured?`
 
-**Causa raiz**: o commit `70e27a3` ("Fix CI: remove KSP to avoid AWT headless issue") removeu o **processador de anotações do Room** para contornar um bug do KSP daemon em ambiente headless. Sem o processador, o Room não gera `AppDatabase_Impl` — o app compila (Room usa reflection em runtime) mas **crasha na primeira tela** ao instanciar o banco.
+**Causa raiz**: o commit `70e27a3` ("Fix CI: remove KSP to avoid AWT headless issue") removeu o **processador de anotações do Room** para contornar um bug do **KSP1 daemon** (usava APIs AWT/IntelliJ em ambiente headless do CI). Sem o processador, o Room não gera `AppDatabase_Impl` — o app compila (Room usa reflection em runtime) mas **crasha na primeira tela** ao instanciar o banco.
 
-**Fix**: trocado **KSP → kapt** (`org.jetbrains.kotlin.kapt`, versão do Kotlin 2.2.10) + `kapt(libs.androidx.room.compiler)`. kapt roda dentro do processo do compilador Kotlin — sem daemon IntelliJ/AWT, o bug original não existe. O `AppDatabase_Impl` volta a ser gerado.
+**Tentativa 1 (kapt) — falhou**: kapt é incompatível com o built-in Kotlin support do Gradle 9 + Kotlin 2.2 (`"The 'org.jetbrains.kotlin.kapt' plugin is not compatible with built-in Kotlin support"`).
+
+**Fix final (KSP2)**: o KSP 2.x roda **in-process** dentro do compilador Kotlin (o `kotlin.compiler.execution.strategy=in-process` já estava no `gradle.properties`) — **o daemon AWT problemático não existe mais no KSP2**. Restaurado `alias(libs.plugins.google.devtools.ksp)` + `ksp(libs.androidx.room.compiler)` + `ksp.useKSP2=true` + `ksp.incremental=false`.
+
+**Prova**: APK da release `build-aef25c55` verificado — `AppDatabase_Impl` presente no `classes4.dex`. ✅
 
 ---
 
@@ -82,8 +86,10 @@
 ## 7. Lições registradas
 
 1. **Claim ≠ implementação**: A1/A2/A3/A5 estavam marcados "Done" pela sessão cloud e NENHUM estava no disco. Auditar linha a linha sempre.
-2. **KSP headless bug**: remover o processador de anotações "resolve" o CI mas mata o app em runtime (crash Room). A solução certa é kapt.
-3. **evaluateJavascript é assíncrono**: nunca usar callback dele dentro de `onPause()` — o callback chega depois do pause. Padrão correto: bridge `addJavascriptInterface` + flag `volatile`.
-4. **apksig oficial não roda em Android**: port vendored (MuntashirAkon) — mantido via assets `signing_key.der`/`signing_cert.der`.
-5. **AGP ofusca paths de recursos**: detecção dinâmica de ícones no repack.
-6. **Wrapper = `:template`**: a sessão do Cline procurou nomes antigos (WrapperScreen.kt) e concluiu que "não existia". O wrapper é Java puro em `template/src/main/java/com/netmagnet/template/`.
+2. **Remover processador de anotações "resolve" o CI mas mata o app**: o commit 70e27a3 tirou o KSP por bug AWT headless — o app passou a compilar sem gerar `AppDatabase_Impl` → crash em runtime. Solução certa: **KSP2 in-process** (sem daemon, sem AWT).
+3. **kapt não existe mais no Gradle 9 + Kotlin 2.2**: "not compatible with built-in Kotlin support". Caminho único: KSP.
+4. **evaluateJavascript é assíncrono**: nunca usar callback dele dentro de `onPause()` — o callback chega depois do pause. Padrão correto: bridge `addJavascriptInterface` + flag `volatile`.
+5. **apksig oficial não roda em Android**: port vendored (MuntashirAkon) — mantido via assets `signing_key.der`/`signing_cert.der`.
+6. **AGP ofusca paths de recursos**: detecção dinâmica de ícones no repack.
+7. **Wrapper = `:template`**: a sessão do Cline procurou nomes antigos (WrapperScreen.kt) e concluiu que "não existia". O wrapper é Java puro em `template/src/main/java/com/netmagnet/template/`.
+8. **Build JAMAIS local**: todo build na nuvem do GitHub (decisão do usuário — economia de recursos da máquina).
