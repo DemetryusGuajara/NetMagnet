@@ -35,7 +35,7 @@
 **NetMagnet solves this by fusing the best of Hermit with the on-device packaging philosophy of APKTool M:**
 - **Hermit Superpowers:** Adblocker, automatic cookie banner/notice removal, background media playback, custom Userscripts, global CSS injection, and Reader Mode.
 - **APKTool M Superpowers:** Directly builds, packages, and signs standalone WebApp APKs right on your Android phone, without a computer.
-- **Flawless Split-Screen Multitasking:** Each WebApp launches as an independent Android document task with its own custom 512x512 icon and title in the Android Recent Apps screen.
+- **Split-Screen Multitasking:** Each generated WebApp installs as its own independent Android app (unique package name), so it shows its real name and icon in the Recent Apps screen.
 
 ---
 
@@ -49,20 +49,20 @@
 - **Automatic Favicon Fetcher:** Pulls 256px high-res icons directly from target web domains.
 
 ### 🚀 2. Distinct Recent Apps Identification (Split-Screen Ready)
-- Uses `ActivityManager.TaskDescription` with custom 512x512 bitmaps and titles.
+- Each WebApp gets a unique package name (`com.netmagnet.webapp.gN`), so Android treats it as a separate app.
 - In Android's Recent Apps (App Switcher) and Split-Screen chooser, your WebApps appear as independent applications with their actual brand icons.
 
 ### 📦 3. On-Device APK Generation
 - Assembles standalone, signed APK packages right on your phone.
 - One-tap install via Android Package Installer or share via the system sharesheet.
-- Also supports native Home Screen pinning (`ShortcutManagerCompat`).
+- (Home Screen pinning is out of scope — NetMagnet is an APK factory, not a PWA manager.)
 
 ### 🛡️ 4. Enhanced Web Engine
 - **Full Blob Protocol Support:** Custom JavaScript bridge intercepts `blob:` downloads, converting them to native streams saved straight to your `Downloads` directory.
 - **Multi-File Chooser:** Full `FileChooserParams.MODE_OPEN_MULTIPLE` integration for selecting multiple photos, PDFs, or files at once.
 - **Cookie Notice / Consent Suppression:** Automatically intercepts and hides invasive CMP popups, banners, and alert dialogs.
 - **Content Adblocker:** Proactively blocks known ad and tracking networks.
-- **Background Media Playback:** Integrated `MediaSession` keeps music and podcasts playing when the screen is turned off or apps are switched.
+- **Background Media Playback:** when audio/video is playing, the WebView is not paused on app switch, so playback continues while you browse other apps.
 - **Force Dark Mode:** Injects dark CSS with `#121212` backgrounds and high-contrast typography.
 - **Reader Mode:** Distills clutter into clean, serif article typography with scalable text sizes.
 

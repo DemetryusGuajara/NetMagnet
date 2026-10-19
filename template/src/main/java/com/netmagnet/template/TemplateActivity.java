@@ -79,6 +79,8 @@ public class TemplateActivity extends Activity
     private DataStore store;
     private boolean fullscreen = false;
     private boolean settingsOpen = false;
+    /** true enquanto há <audio>/<video> tocando (mantido pelo NetMagnetMediaBridge). */
+    private volatile boolean mediaPlaying = false;
     private boolean navBarVisible = true;
 
     private ValueCallback<Uri[]> filePathCallback;
@@ -310,6 +312,11 @@ public class TemplateActivity extends Activity
     private void applyTheme(String mode) {
         boolean dark = "DARK".equals(mode)
                 || ("SYSTEM".equals(mode) && UiKit.isDark(this));
+        // Propaga a preferência para o UiKit ANTES de qualquer UI ser
+        // construída — todas as cores (bg/surface/text/...) consultam
+        // UiKit.isDark(), que agora respeita o cfg_themeMode.
+        UiKit.setThemeOverride("DARK".equals(mode) ? "DARK"
+                : ("LIGHT".equals(mode) ? "LIGHT" : null));
         setTheme(dark ? android.R.style.Theme_Material_NoActionBar
                 : android.R.style.Theme_Material_Light_NoActionBar);
     }
@@ -838,6 +845,17 @@ public class TemplateActivity extends Activity
             }
         }, "NetMagnetReaderBridge");
 
+        // ===== Background playback (A2): a página reporta play/pause/ended =====
+        // para esta flag Java. O onPause() consulta a flag (síncrona) em vez de
+        // chamar evaluateJavascript (assíncrono — o callback nunca chegaria
+        // antes do pause efetivo).
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void onMediaState(boolean playing) {
+                mediaPlaying = playing;
+            }
+        }, "NetMagnetMediaBridge");
+
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -888,6 +906,9 @@ public class TemplateActivity extends Activity
                 }
                 // 2. Blob bridge
                 view.evaluateJavascript(WebBits.BLOB_DOWNLOAD_BRIDGE_JS, null);
+                // 2b. Media state bridge (background playback): a página
+                // passa a reportar play/pause/ended para a flag Java.
+                view.evaluateJavascript(WebBits.MEDIA_STATE_BRIDGE_JS, null);
                 // 3. Userscripts
                 for (Models.Userscript script : store.getScripts()) {
                     if (script.enabled && script.code != null) {
@@ -1079,26 +1100,11 @@ public class TemplateActivity extends Activity
     @Override
     protected void onPause() {
         super.onPause();
-        // Background playback: só pausa o WebView quando NÃO há mídia ativa.
-        // Com áudio/vídeo tocando, o WebView continua vivo em background.
-        if (webView != null && !isMediaActive()) webView.onPause();
-    }
-
-    /**
-     * Detecta se há mídia (áudio/vídeo) em reprodução na página.
-     * JS varre <audio>/<video> e devolve true se algum não está pausado.
-     */
-    private boolean isMediaActive() {
-        if (webView == null) return false;
-        final java.util.concurrent.atomic.AtomicBoolean playing = new java.util.concurrent.atomic.AtomicBoolean(false);
-        webView.evaluateJavascript(
-                "(function(){try{var e=document.querySelectorAll('audio,video');"
-                        + "for(var i=0;i<e.length;i++){if(!e[i].paused&&!e[i].ended)return true;}"
-                        + "return false}catch(err){return false}})();",
-                value -> playing.set("true".equals(value)));
-        // evaluateJavascript callback é síncrono o suficiente aqui (roda no
-        // mesmo looper antes do pause efetivo do WebView).
-        return playing.get();
+        // Background playback (A2): só pausa o WebView quando NÃO há mídia
+        // ativa. A flag é mantida atualizada pelo NetMagnetMediaBridge (JS
+        // reporta play/pause/ended), então a consulta aqui é síncrona e
+        // confiável — evaluateJavascript não serve (callback assíncrono).
+        if (webView != null && !mediaPlaying) webView.onPause();
     }
 
     @Override

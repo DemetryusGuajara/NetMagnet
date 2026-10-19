@@ -26,7 +26,7 @@
 4. **Dependencia de PC:** La compilación de APKs reales requería un entorno de escritorio.
 
 **NetMagnet combina lo mejor de Hermit con las capacidades de empaquetado de APKTool M:**
-- **Poderes de Hermit:** Bloqueador de anuncios, eliminación automática de avisos de cookies (GDPR), reproducción en segundo plano (`MediaSession`), scripts de usuario (Userscripts), CSS global y Modo Lectura.
+- **Poderes de Hermit:** Bloqueador de anuncios, eliminación automática de avisos de cookies (GDPR), reproducción en segundo plano (WebView no pausado con medios activos), scripts de usuario (Userscripts), CSS global y Modo Lectura.
 - **Poderes de APKTool M:** Construye, empaqueta y firma paquetes `.apk` directamente en el móvil, sin ordenador.
 - **Pantalla Dividida Óptima:** Cada WebApp se ejecuta con su propia tarjeta independiente en la vista de aplicaciones recientes con su icono y nombre personalizados.
 

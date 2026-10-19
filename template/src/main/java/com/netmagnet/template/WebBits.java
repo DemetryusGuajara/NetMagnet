@@ -86,9 +86,22 @@ public final class WebBits {
                     + "(document.head || document.documentElement).appendChild(style);"
                     + "})();";
 
+    // ===== Background playback (A2): monitor de mídia =====
+    // A página reporta play/pause/ended para NetMagnetMediaBridge.onMediaState().
+    // A flag Java correspondente é consultada (sincronamente) no onPause().
+    public static final String MEDIA_STATE_BRIDGE_JS =
+            "(function(){if(window.__nmMediaBridge)return;window.__nmMediaBridge=1;"
+            + "function nmReport(){try{"
+            + "var els=document.querySelectorAll('audio,video');var p=false;"
+            + "for(var i=0;i<els.length;i++){if(!els[i].paused&&!els[i].ended){p=true;break;}}"
+            + "if(window.NetMagnetMediaBridge)NetMagnetMediaBridge.onMediaState(p);"
+            + "}catch(e){}}"
+            + "['play','playing','pause','ended','emptied','loadeddata'].forEach(function(ev){"
+            + "document.addEventListener(ev,nmReport,true);});"
+            + "setInterval(nmReport,2000);nmReport();})();";
+
     // ===== Hub AdBlocker.BLOB_DOWNLOAD_BRIDGE_JS (exact) =====
-    public static final String BLOB_DOWNLOAD_BRIDGE_JS =
-            "(function() {"
+    public static final String BLOB_DOWNLOAD_BRIDGE_JS =            "(function() {"
                     + "if (window._netmagnet_blob_injected) return;"
                     + "window._netmagnet_blob_injected = true;"
                     + "var originalClick = HTMLAnchorElement.prototype.click;"

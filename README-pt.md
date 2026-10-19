@@ -26,9 +26,9 @@ O **NetMagnet** nasceu de uma frustração real com navegadores de "Lite Apps" e
 4. **Dependência de Computador:** A compilação de APKs reais geralmente exigia um computador com Android Studio.
 
 **O NetMagnet soluciona isso unindo o Hermit às capacidades de montagem do APKTool M:**
-- **Recursos do Hermit:** Bloqueador de anúncios, remoção automática de avisos/rodapés de cookies (LGPD/GDPR), áudio em segundo plano (`MediaSession`), Scripts de Usuário (Userscripts), CSS global e Modo Leitor.
+- **Recursos do Hermit:** Bloqueador de anúncios, remoção automática de avisos/rodapés de cookies (LGPD/GDPR), áudio em segundo plano (WebView não pausado com mídia ativa), Scripts de Usuário (Userscripts), CSS global e Modo Leitor.
 - **Recursos do APKTool M:** Constrói, empacota e assina APKs independentes diretamente no próprio aparelho celular, sem computador.
-- **Tela Dividida Perfeita:** Cada WebApp roda com `TaskDescription` própria, exibindo seu nome e ícone real de 512x512 no carrossel de Apps Recentes do Android.
+- **Tela Dividida:** Cada WebApp gerado instala como app independente (package único), exibindo nome e ícone reais no carrossel de Apps Recentes.
 
 ---
 
@@ -48,7 +48,7 @@ O **NetMagnet** nasceu de uma frustração real com navegadores de "Lite Apps" e
 ### 📦 3. Geração de APKs no Próprio Aparelho
 - Cria pacotes `.apk` assinados diretamente no celular.
 - Permite instalar com um toque pelo instalador nativo do Android ou compartilhar via Bluetooth, WhatsApp, Drive, etc.
-- Suporte a fixação na Tela Inicial (`ShortcutManagerCompat`).
+- (Fixação na Tela Inicial está fora de escopo — o NetMagnet é uma fábrica de APKs, não um gerenciador de PWAs.)
 
 ### 🛡️ 4. Motor Web Aprimorado
 - **Ponte Nativa para Blobs:** Converte dados base64 de URLs `blob:` e salva na pasta Downloads.

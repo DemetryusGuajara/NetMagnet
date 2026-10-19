@@ -48,7 +48,22 @@ public final class UiKit {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
 
+    /**
+     * Override de tema do usuário (cfg_themeMode): "LIGHT" | "DARK" | null.
+     * Setado pelo TemplateActivity.applyTheme() antes de qualquer UI ser
+     * construída. Quando null, segue o modo do sistema.
+     */
+    private static volatile String sThemeOverride = null;
+
+    public static void setThemeOverride(String mode) {
+        sThemeOverride = mode;
+    }
+
     public static boolean isDark(Context ctx) {
+        // 1) Preferência explícita do usuário (cfg_themeMode) vence.
+        if ("DARK".equals(sThemeOverride)) return true;
+        if ("LIGHT".equals(sThemeOverride)) return false;
+        // 2) Sem preferência: segue o sistema.
         int night = ctx.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
