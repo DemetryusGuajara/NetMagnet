@@ -197,7 +197,9 @@ public final class DrawerPanels {
         t.setTextSize(16);
         t.setTypeface(Typeface.create(Typeface.SERIF, Typeface.NORMAL));
         t.setTextColor(UiKit.text(ctx));
-        t.setMaxLines(2);
+        // Nome completo: quantas linhas precisar — nunca cortado (feedback do usuário).
+        t.setMaxLines(Integer.MAX_VALUE);
+        t.setSingleLine(false);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         p.setMarginStart(UiKit.dp(ctx, 14));

@@ -1079,7 +1079,26 @@ public class TemplateActivity extends Activity
     @Override
     protected void onPause() {
         super.onPause();
-        if (webView != null) webView.onPause();
+        // Background playback: só pausa o WebView quando NÃO há mídia ativa.
+        // Com áudio/vídeo tocando, o WebView continua vivo em background.
+        if (webView != null && !isMediaActive()) webView.onPause();
+    }
+
+    /**
+     * Detecta se há mídia (áudio/vídeo) em reprodução na página.
+     * JS varre <audio>/<video> e devolve true se algum não está pausado.
+     */
+    private boolean isMediaActive() {
+        if (webView == null) return false;
+        final java.util.concurrent.atomic.AtomicBoolean playing = new java.util.concurrent.atomic.AtomicBoolean(false);
+        webView.evaluateJavascript(
+                "(function(){try{var e=document.querySelectorAll('audio,video');"
+                        + "for(var i=0;i<e.length;i++){if(!e[i].paused&&!e[i].ended)return true;}"
+                        + "return false}catch(err){return false}})();",
+                value -> playing.set("true".equals(value)));
+        // evaluateJavascript callback é síncrono o suficiente aqui (roda no
+        // mesmo looper antes do pause efetivo do WebView).
+        return playing.get();
     }
 
     @Override
