@@ -30,3 +30,5 @@ erro.md
 comunicação_interna.md
 # Manual generico de publicacao (local, reutilizavel entre projetos)
 /GUIA-PUBLICACAO-PLAY-GENERICO.md
+# Refact IDE internal files
+.refact/
